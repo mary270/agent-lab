@@ -1,0 +1,7 @@
+# Secrets: the real keys live only in .env
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+logs/
+chroma/

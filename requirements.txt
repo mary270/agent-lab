@@ -1,0 +1,5 @@
+anthropic==2.1.0
+python-dotenv==1.2.4
+# Windows has no timezone database of its own; zoneinfo reads it from tzdata.
+tzdata==2026.5
+pytest==9.1.1
