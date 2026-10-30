@@ -74,3 +74,18 @@ Vector search always returns the closest note. "What is the capital of France?" 
 | In-context | Everything said in this conversation, with no tool call | Costs tokens every turn; lost when cut or closed |
 | Key-value | Exact facts, the same answer every time | Needs the right key |
 | Vector | Finding a note from different words | Can return a wrong note; needs a distance cut-off |
+
+## E5: File plugin
+
+### 2026-10-30: reading PDFs
+- **Tool:** Claude Code
+- **Prompt:** "start E5" (the E5 steps from the week 4 guide: `read_file` for .txt and .pdf with page numbers, restricted to `./data` by the E3 guard, chunking and indexing into Chroma, and a comparison with Claude's document block).
+- **Result:** `read_file` with `[page N]` markers and a `page` argument, a new `index_file` skill, sources shown in `search_notes`, a made-up 4-page report in `data/kestrel_report.pdf`, and 17 new tests (79 in total).
+- **Real runs on Groq:** the agent found the 94.7 percent accuracy, which is only on page 3, and cited the page. After indexing, a question in other words found the learning rate through `search_notes`. `photo.png` gave the clear error.
+
+### Problem found only by running it
+- **The guard was not reached:** asked to read `../../etc/passwd`, the model refused by itself, so no tool call happened and nothing was logged. Even a forced tool call failed, because it would not write that path. So I sent that exact call through the real `run_tool()` hooks without the model, and it was blocked and logged. A harmless path, `../report.txt`, did go through the model to the guard.
+- **What I learned:** the model's refusal is a nice extra, but it is not the safety control, because it cannot be relied on. The guard is, and it does not depend on what the model chooses.
+
+### Not done: the Claude document block comparison
+- The guide asks to compare sending a PDF straight to Claude with my extracted text. I have no Anthropic key, so I did not run it and have no results to report.

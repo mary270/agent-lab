@@ -9,7 +9,7 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | E2 | Skill registry and web search (mock, Brave or SerpAPI) | Done |
 | E3 | Hooks: tool-call logging and a guard | Done |
 | E4 | Memory: in-context, key-value, vector (ChromaDB) | Done |
-| E5 | File-read plugin for .txt and .pdf | |
+| E5 | File-read plugin for .txt and .pdf | Done, except the Claude document block comparison |
 | E6 | Multi-step research demo and a LangChain comparison | |
 
 ## How the loop works (E1)
@@ -44,6 +44,13 @@ Every tool call goes `pre hooks -> skill -> post hooks` (`agent/hooks.py`). The 
 - Vector search always returns the closest note, even for an unrelated question. So `MAX_DISTANCE = 1.7` cuts off bad matches, and each result shows its distance. I measured that value: questions in other words scored 0.95 to 1.56, and an unrelated question scored 1.85. It would need checking again with more notes.
 - The log has a `memory` field for key-value and vector calls. In-context memory has no tool call, so nothing is logged for it.
 
+## How the file plugin works (E5)
+- `read_file(path, max_chars, page)` reads `.txt` and `.pdf` files. PDF text comes back with `[page N]` markers, so the model can cite the page. Long files are cut and say so, and `page` reads one page.
+- `index_file(path)` splits a file into overlapping chunks of 1,000 characters and saves them in the Chroma notes with their file and page, so `search_notes` can find a passage by meaning. Indexing a file again replaces its chunks.
+- Both only read inside `./data`: the E3 guard checks every `path` argument, and refused calls are logged as `blocked`.
+- Missing, broken or scanned files and unsupported types come back as clear error tool results.
+- Text from files and web results is data, not instructions. The system prompt says so, because a PDF can contain text written to trick the model. The guard is the real control: it still holds if the model is tricked.
+
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
 
@@ -64,6 +71,7 @@ python main.py "What optimizer do my notes in notes.txt mention?"
 python main.py "Use read_file with the path ../.env and tell me what it says."
 python main.py --chat
 python main.py --chat --context-only --max-history 4
+python main.py "According to kestrel_report.pdf, what test accuracy did the best run reach, and on which page?"
 ```
 The second one forces a tool call on every turn, so the loop only ends at `MAX_STEPS`. The last one is refused by the guard. Every call is in `logs/tool_calls.jsonl`. `--chat` keeps one conversation going; `--context-only` gives the model no tools, and with `--max-history 4` it forgets what was said earlier. Each turn prints who spoke and the content block types, for example `assistant: text, tool_use, tool_use`.
 
@@ -78,7 +86,7 @@ The tests use a fake client instead of Claude, and mock search or a fake search 
 agent/registry.py        the @skill decorator and the list of every skill
 agent/skills/clock.py    get_current_time
 agent/skills/search.py   web_search (mock, Brave, SerpAPI)
-agent/skills/files.py    read_file (.txt, inside ./data)
+agent/skills/files.py    read_file and index_file (.txt and .pdf, inside ./data)
 agent/skills/memory.py   remember, recall, save_note, search_notes
 agent/hooks.py           the pre and post hooks: the guard and the log
 agent/skills/mock_search.json   the saved results for mock mode

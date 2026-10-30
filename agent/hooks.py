@@ -23,6 +23,7 @@ MEMORY_TOOLS = {
     'recall': 'key-value',
     'save_note': 'vector',
     'search_notes': 'vector',
+    'index_file': 'vector',
 }
 
 

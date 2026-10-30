@@ -16,17 +16,18 @@ def clean_registry():
 
 
 def test_the_tool_list_is_built_from_the_registry():
-    names = [tool['name'] for tool in tool_definitions()]
+    names = {tool['name'] for tool in tool_definitions()}
 
-    assert names == [
+    assert names == {
         'get_current_time',
         'read_file',
+        'index_file',
         'remember',
         'recall',
         'save_note',
         'search_notes',
         'web_search',
-    ]
+    }
     for tool in tool_definitions():
         assert set(tool) == {'name', 'description', 'input_schema'}
 

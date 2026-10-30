@@ -76,6 +76,14 @@ def recall(key):
     return f'Nothing saved under "{key}". Saved keys: {", ".join(facts) or "none"}.', False
 
 
+def source_label(metadata):
+    """Where a chunk of a file came from. Notes saved with save_note have no source."""
+    if not metadata:
+        return ''
+    page = metadata.get('page')
+    return f", from {metadata['source']}" + (f', page {page}' if page else '')
+
+
 def notes_collection():
     import chromadb  # imported here because it is slow to load and most runs do not need it
 
@@ -121,6 +129,10 @@ def search_notes(query, k=3):
         return 'There are no saved notes.', False
     k = max(1, min(int(k), MAX_NOTES, collection.count()))
     found = collection.query(query_texts=[query], n_results=k)
-    pairs = zip(found['documents'][0], found['distances'][0])
-    lines = [f'- {note} (distance {distance:.2f})' for note, distance in pairs if distance <= MAX_DISTANCE]
+    rows = zip(found['documents'][0], found['metadatas'][0], found['distances'][0])
+    lines = [
+        f'- {note} (distance {distance:.2f}{source_label(metadata)})'
+        for note, metadata, distance in rows
+        if distance <= MAX_DISTANCE
+    ]
     return '\n'.join(lines) if lines else 'No note is close enough to that question.', False
