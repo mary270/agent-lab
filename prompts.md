@@ -39,3 +39,13 @@ Every significant prompt I used, what came back, and what I changed. When the AI
 ### System prompt
 - **Prompt used:** "When you use web_search, end your answer with a Sources list giving the full URL of each result you used. Write the URLs out in full, not as footnote marks."
 - **Why:** with only the tool description, one run cited footnote marks like `【1†L1-L4】` instead of URLs. With this system prompt, 3 runs out of 3 gave full URLs.
+
+## E3: Hooks
+
+### 2026-10-30: logging and the guard
+- **Tool:** Claude Code
+- **Prompt:** "start E3" (the E3 steps from the week 4 guide: pre and post hook lists in the loop, a JSONL logging hook with UTC timestamps and duration, a guard pre-hook that can veto a call, and the same idea as a Claude Code hook).
+- **Result:** `agent/hooks.py`, the hooks in `run_tool()` in the loop, a small `read_file` skill for .txt files (so the guard has something real to block; E5 extends it), `scripts/claude_log_bash.py`, and 16 new tests (42 in total).
+- **Real run:** on Groq, `notes.txt` was read, and `../.env` was blocked and logged as `blocked`. The agent explained it could not read the file instead of crashing.
+- **Design choice:** a guard that raises an error blocks the call, because a broken safety check must not let calls through. A logging hook that raises only prints a warning, because a full disk should not stop the agent.
+- **Limit I know about:** the guard only checks arguments called `path`. A future file tool must use that name, or the guard will not see it.

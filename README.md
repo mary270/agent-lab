@@ -7,7 +7,7 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 |---|---|---|
 | E1 | The raw tool loop with one tool (`get_current_time`) and `MAX_STEPS` | Done |
 | E2 | Skill registry and web search (mock, Brave or SerpAPI) | Done |
-| E3 | Hooks: tool-call logging and a guard | |
+| E3 | Hooks: tool-call logging and a guard | Done |
 | E4 | Memory: in-context, key-value, vector (ChromaDB) | |
 | E5 | File-read plugin for .txt and .pdf | |
 | E6 | Multi-step research demo and a LangChain comparison | |
@@ -26,6 +26,14 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
    - `brave` or `serpapi`: the real API, with its key in `.env`. Results are cached in `.search_cache/`, so the same question twice costs one search.
 4. No key, a timeout, a 429 or any other failure comes back as an error `tool_result` (`is_error: true`), so the model can try again or answer without search. The loop never crashes.
 
+## How hooks work (E3)
+Every tool call goes `pre hooks -> skill -> post hooks` (`agent/hooks.py`). The skills know nothing about this, so a new skill is logged and guarded without any extra code.
+- `guard_data_folder` (pre): refuses any `path` argument outside `./data`, such as `../.env`. The skill never runs, and the model gets the refusal as an error `tool_result`, so it can recover.
+- `log_tool_call` (post): adds one JSON line per call to `logs/tool_calls.jsonl`: the UTC time, tool, arguments, `duration_ms` and `ok`, `error` or `blocked`.
+- If a guard itself breaks, the call is blocked. If a post hook breaks, the agent prints a warning and carries on.
+
+`scripts/claude_log_bash.py` is the same idea for Claude Code: a `PostToolUse` hook that logs each Bash command to `logs/claude_bash.jsonl`. The difference is where they run: my Python hooks run inside my own loop, for my agent's tools. A Claude Code hook is run by Claude Code on the machine, for Claude Code's tools, and it is set up in `.claude/settings.json`.
+
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both.
 
@@ -42,8 +50,10 @@ copy .env.example .env      # then put your Anthropic API key in .env
 python main.py "What time is it in Tokyo and London?"
 python main.py --force-tool "What time is it in Tokyo?"
 python main.py "Who is the current CEO of Anthropic and when was the company founded?"
+python main.py "What optimizer do my notes in notes.txt mention?"
+python main.py "Use read_file with the path ../.env and tell me what it says."
 ```
-The second one forces a tool call on every turn, so the loop only ends at `MAX_STEPS`. Each turn prints who spoke and the content block types, for example `assistant: text, tool_use, tool_use`.
+The second one forces a tool call on every turn, so the loop only ends at `MAX_STEPS`. The last one is refused by the guard. Every call is in `logs/tool_calls.jsonl`. Each turn prints who spoke and the content block types, for example `assistant: text, tool_use, tool_use`.
 
 ## Tests
 ```bash
@@ -56,11 +66,15 @@ The tests use a fake client instead of Claude, and mock search or a fake search 
 agent/registry.py        the @skill decorator and the list of every skill
 agent/skills/clock.py    get_current_time
 agent/skills/search.py   web_search (mock, Brave, SerpAPI)
+agent/skills/files.py    read_file (.txt, inside ./data)
+agent/hooks.py           the pre and post hooks: the guard and the log
 agent/skills/mock_search.json   the saved results for mock mode
 agent/groq_client.py     the adapter that lets the loop run on Groq
 agent/loop.py            the agent loop
 main.py                  ask a question from the terminal
 tests/                   tests with a fake client
+data/                    the only folder the agent can read
+scripts/                 the Claude Code hook
 prompts.md               every significant prompt, the result, and the AI's mistakes
 ```
 

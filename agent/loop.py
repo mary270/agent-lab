@@ -10,15 +10,19 @@ An agent is a model and tools in a loop:
 MAX_STEPS makes sure the loop always ends, even if the model keeps asking for tools.
 
 E2: the tools come from the skill registry (agent/registry.py) instead of a hand-written list.
+E3: every tool call goes through the pre and post hooks (agent/hooks.py).
 """
 
 import os
+import time
+from datetime import datetime, timezone
 
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
 from . import skills  # noqa: F401  (registers every skill)
 from .groq_client import GroqClient
+from .hooks import DEFAULT_POST_HOOKS, DEFAULT_PRE_HOOKS, ToolEvent, run_post_hooks, run_pre_hooks
 from .registry import run_skill, tool_definitions
 
 load_dotenv()  # reads the API keys, MODEL and SEARCH_MODE from .env, which git never sees
@@ -43,9 +47,18 @@ def describe(message):
     return f"{message['role']:>9}: {', '.join(kinds)}"
 
 
-def run_tool(block):
-    """Run the function Claude asked for, and wrap the answer as a tool_result block."""
-    output, is_error = run_skill(block.name, block.input)
+def run_tool(block, pre_hooks=DEFAULT_PRE_HOOKS, post_hooks=DEFAULT_POST_HOOKS):
+    """Run the tool Claude asked for through the hooks, and wrap the answer as a tool_result."""
+    started_at = datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+    timer = time.perf_counter()
+    refusal = run_pre_hooks(pre_hooks, block.name, block.input)
+    if refusal:
+        output, is_error = refusal, True
+    else:
+        output, is_error = run_skill(block.name, block.input)
+    duration_ms = (time.perf_counter() - timer) * 1000
+    event = ToolEvent(block.name, block.input, started_at, duration_ms, output, is_error, bool(refusal))
+    run_post_hooks(post_hooks, event)
     # tool_use_id links the result to the request, so Claude knows which call it answers.
     return {'type': 'tool_result', 'tool_use_id': block.id, 'content': output, 'is_error': is_error}
 
@@ -54,7 +67,15 @@ def default_client():
     return GroqClient() if PROVIDER == 'groq' else Anthropic()
 
 
-def run_agent(question, client=None, tool_choice=None, max_steps=MAX_STEPS, verbose=True):
+def run_agent(
+    question,
+    client=None,
+    tool_choice=None,
+    max_steps=MAX_STEPS,
+    verbose=True,
+    pre_tool_hooks=DEFAULT_PRE_HOOKS,
+    post_tool_hooks=DEFAULT_POST_HOOKS,
+):
     """Ask a question and let Claude use the tools until it answers. Returns the answer.
 
     tool_choice={'type': 'tool', 'name': ...} forces a tool call on every turn. It is only
@@ -86,7 +107,7 @@ def run_agent(question, client=None, tool_choice=None, max_steps=MAX_STEPS, verb
         for block in response.content:
             if block.type == 'tool_use':
                 log(f'           -> {block.name}({block.input})')
-                result = run_tool(block)
+                result = run_tool(block, pre_tool_hooks, post_tool_hooks)
                 log(f"           <- {result['content']}")
                 results.append(result)
         # Tool results are sent back as a user message: they are what "the world" says.

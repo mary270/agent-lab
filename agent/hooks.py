@@ -1,0 +1,88 @@
+"""E3: hooks. Code that runs around every tool call, without touching the skills.
+
+    pre hooks  ->  the skill  ->  post hooks
+
+A pre hook gets (tool, arguments) and can veto the call by returning a refusal message. The
+skill then never runs, and the model gets the refusal as an error tool_result, so it can
+recover. A post hook gets a ToolEvent with the result and how long the call took.
+
+Logging and safety live here instead of in each skill, so a new skill gets both for free and
+cannot forget them.
+"""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / 'data'
+LOG_FILE = ROOT / 'logs' / 'tool_calls.jsonl'
+MAX_LOGGED_ERROR = 300
+
+
+@dataclass(frozen=True)
+class ToolEvent:
+    tool: str
+    arguments: dict
+    started_at: str  # ISO-8601, UTC
+    duration_ms: float
+    output: str
+    is_error: bool
+    blocked: bool
+
+
+def data_path(path):
+    """Where a path given to a file tool really points. Paths are relative to ./data."""
+    return (DATA_DIR / path).resolve()
+
+
+def guard_data_folder(tool, arguments):
+    """Refuse any "path" argument outside ./data, including ../ tricks and absolute paths."""
+    path = arguments.get('path')
+    if path is None:
+        return None
+    if not data_path(str(path)).is_relative_to(DATA_DIR.resolve()):
+        return f'Blocked: "{path}" is outside the data folder. Only files in ./data can be read.'
+    return None
+
+
+def log_tool_call(event):
+    """Append one JSON line per call to logs/tool_calls.jsonl."""
+    status = 'blocked' if event.blocked else 'error' if event.is_error else 'ok'
+    line = {
+        'time': event.started_at,
+        'tool': event.tool,
+        'args': event.arguments,
+        'duration_ms': round(event.duration_ms, 1),
+        'status': status,
+    }
+    if status != 'ok':
+        line['error'] = event.output[:MAX_LOGGED_ERROR]
+    LOG_FILE.parent.mkdir(exist_ok=True)
+    with LOG_FILE.open('a', encoding='utf-8') as log:
+        log.write(json.dumps(line, ensure_ascii=False) + '\n')
+
+
+DEFAULT_PRE_HOOKS = [guard_data_folder]
+DEFAULT_POST_HOOKS = [log_tool_call]
+
+
+def run_pre_hooks(hooks, tool, arguments):
+    """The first refusal, or None if every hook allows the call."""
+    for hook in hooks:
+        try:
+            refusal = hook(tool, arguments)
+        except Exception as error:  # a guard that breaks must block, not let the call through
+            return f'Blocked: the {hook.__name__} check failed ({type(error).__name__}).'
+        if refusal:
+            return refusal
+    return None
+
+
+def run_post_hooks(hooks, event):
+    """Run every hook. A broken one (a full disk, say) must not end the agent's work."""
+    for hook in hooks:
+        try:
+            hook(event)
+        except Exception as error:
+            print(f'Warning: the {hook.__name__} hook failed ({type(error).__name__}).')

@@ -1,0 +1,4 @@
+Research notes
+
+The Transformer architecture was introduced in the 2017 paper "Attention Is All You Need".
+Adam is the default optimizer for most of my experiment runs.
