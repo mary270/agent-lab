@@ -18,6 +18,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / 'data'
 LOG_FILE = ROOT / 'logs' / 'tool_calls.jsonl'
 MAX_LOGGED_ERROR = 300
+MEMORY_TOOLS = {
+    'remember': 'key-value',
+    'recall': 'key-value',
+    'save_note': 'vector',
+    'search_notes': 'vector',
+}
 
 
 @dataclass(frozen=True)
@@ -56,6 +62,8 @@ def log_tool_call(event):
         'duration_ms': round(event.duration_ms, 1),
         'status': status,
     }
+    if event.tool in MEMORY_TOOLS:
+        line['memory'] = MEMORY_TOOLS[event.tool]
     if status != 'ok':
         line['error'] = event.output[:MAX_LOGGED_ERROR]
     LOG_FILE.parent.mkdir(exist_ok=True)

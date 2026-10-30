@@ -93,10 +93,63 @@ def test_a_missing_key_says_so(monkeypatch):
 
 
 def test_an_error_from_groq_is_reported_without_the_key():
-    client, _ = client_for(httpx.Response(429, text='rate limited'))
+    client, _ = client_for(httpx.Response(500, text='server error'))
 
     with pytest.raises(RuntimeError) as error:
         run_agent('Time?', client=client, verbose=False)
 
-    assert '429' in str(error.value)
+    assert '500' in str(error.value)
     assert 'test-key' not in str(error.value)
+
+
+def test_a_rate_limit_waits_and_tries_again():
+    waits = []
+    replies = [httpx.Response(429, headers={'retry-after': '1.5'}), reply({'content': 'Done.'})]
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: replies.pop(0)))
+
+    answer = run_agent('Time?', client=GroqClient(http=http, sleep=waits.append), verbose=False)
+
+    assert answer == 'Done.'
+    assert waits == [1.5]
+
+
+def test_it_gives_up_on_a_limit_that_lasts_too_long():
+    waits = []
+    http = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(429, headers={'retry-after': '3600'}))
+    )
+
+    with pytest.raises(RuntimeError, match='429'):
+        run_agent('Time?', client=GroqClient(http=http, sleep=waits.append), verbose=False)
+
+    assert waits == []
+
+
+def test_no_tools_are_sent_when_use_tools_is_off():
+    client, sent = client_for(reply({'content': 'ok'}))
+
+    run_agent('Hi', client=client, use_tools=False, verbose=False)
+
+    assert 'tools' not in sent[0]
+
+
+def test_a_bad_tool_call_from_the_model_is_tried_again():
+    waits = []
+    replies = [
+        httpx.Response(400, json={'error': {'code': 'tool_use_failed'}}),
+        reply({'content': 'Done.'}),
+    ]
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: replies.pop(0)))
+
+    answer = run_agent('Hi', client=GroqClient(http=http, sleep=waits.append), verbose=False)
+
+    assert answer == 'Done.'
+    assert len(waits) == 1
+
+
+def test_no_tools_mode_tells_the_model_it_has_none():
+    client, sent = client_for(reply({'content': 'ok'}))
+
+    run_agent('Hi', client=client, use_tools=False, verbose=False)
+
+    assert 'no tools' in sent[0]['messages'][0]['content']

@@ -4,4 +4,6 @@ python-dotenv==1.2.4
 tzdata==2026.5
 # web_search calls the search APIs with httpx (and its tests fake the server with it).
 httpx==0.28.1
+# Vector memory. It downloads its small embedding model the first time it is used.
+chromadb==1.5.9
 pytest==9.1.1

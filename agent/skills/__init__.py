@@ -3,4 +3,4 @@
 A new skill is a new module here with an @skill function, plus its import below.
 """
 
-from . import clock, files, search  # noqa: F401  (imported for the @skill registration)
+from . import clock, files, memory, search  # noqa: F401  (imported for the @skill registration)

@@ -8,6 +8,7 @@ the skills and the hooks do not need to know which model they are talking to.
 
 import json
 import os
+import time
 from types import SimpleNamespace
 
 import httpx
@@ -15,6 +16,8 @@ import httpx
 URL = 'https://api.groq.com/openai/v1/chat/completions'
 DEFAULT_MODEL = 'openai/gpt-oss-20b'
 TIMEOUT_SECONDS = 60
+MAX_RETRIES = 3  # the free tier allows only a few thousand tokens a minute
+MAX_WAIT_SECONDS = 30  # a longer wait means a daily limit, so retrying will not help
 
 
 def to_groq_tools(tools):
@@ -79,24 +82,38 @@ def to_anthropic_response(data):
 class GroqClient:
     """client.messages.create(...), like the Anthropic SDK, on Groq."""
 
-    def __init__(self, http=None):
+    def __init__(self, http=None, sleep=time.sleep):
         self.key = os.environ.get('GROQ_API_KEY', '').strip()
         if not self.key:
             raise RuntimeError('GROQ_API_KEY is missing from .env.')
         self.model = os.environ.get('GROQ_MODEL', '').strip() or DEFAULT_MODEL
         self.http = http or httpx.Client(timeout=TIMEOUT_SECONDS)
+        self.sleep = sleep
         self.messages = self
 
     def create(self, max_tokens, tools, messages, system=None, tool_choice=None, **_):
         body = {
             'model': self.model,
             'max_tokens': max_tokens,
-            'tools': to_groq_tools(tools),
             'messages': ([{'role': 'system', 'content': system}] if system else []) + to_groq_messages(messages),
         }
+        if tools:
+            body['tools'] = to_groq_tools(tools)
         if tool_choice:
             body['tool_choice'] = {'type': 'function', 'function': {'name': tool_choice['name']}}
-        response = self.http.post(URL, json=body, headers={'Authorization': f'Bearer {self.key}'})
+        response = self.post(body)
         if response.status_code != 200:
             raise RuntimeError(f'Groq answered {response.status_code}: {response.text[:300]}')
         return to_anthropic_response(response.json())
+
+    def post(self, body):
+        """Send the request, waiting and trying again when Groq says the limit was hit."""
+        for attempt in range(MAX_RETRIES + 1):
+            response = self.http.post(URL, json=body, headers={'Authorization': f'Bearer {self.key}'})
+            wait = float(response.headers.get('retry-after', 2 ** attempt))
+            # tool_use_failed: the model wrote a bad tool call. Asking again usually works.
+            bad_tool_call = response.status_code == 400 and 'tool_use_failed' in response.text
+            retry = response.status_code == 429 or bad_tool_call
+            if not retry or attempt == MAX_RETRIES or wait > MAX_WAIT_SECONDS:
+                return response
+            self.sleep(wait)

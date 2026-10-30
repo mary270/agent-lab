@@ -11,6 +11,8 @@ MAX_STEPS makes sure the loop always ends, even if the model keeps asking for to
 
 E2: the tools come from the skill registry (agent/registry.py) instead of a hand-written list.
 E3: every tool call goes through the pre and post hooks (agent/hooks.py).
+E4: history keeps the conversation between questions (in-context memory), and trim_history
+shows what is lost when it is cut. The other memories are skills (agent/skills/memory.py).
 """
 
 import os
@@ -33,8 +35,11 @@ MAX_STEPS = 8
 MAX_TOKENS = 1024
 SYSTEM = (
     'When you use web_search, end your answer with a Sources list giving the full URL of each '
-    'result you used. Write the URLs out in full, not as footnote marks.'
+    'result you used. Write the URLs out in full, not as footnote marks. Before saying you do '
+    'not know something about the user, try recall and then search_notes. If recall does not '
+    'find the key, try the saved keys it lists.'
 )
+SYSTEM_NO_TOOLS = 'You have no tools. Answer from this conversation only.'
 
 
 def describe(message):
@@ -63,6 +68,14 @@ def run_tool(block, pre_hooks=DEFAULT_PRE_HOOKS, post_hooks=DEFAULT_POST_HOOKS):
     return {'type': 'tool_result', 'tool_use_id': block.id, 'content': output, 'is_error': is_error}
 
 
+def trim_history(messages, keep):
+    """Keep the last messages, starting at a question: a tool_result needs its tool_use."""
+    start = max(0, len(messages) - keep)
+    while not isinstance(messages[start]['content'], str):
+        start += 1
+    del messages[:start]
+
+
 def default_client():
     return GroqClient() if PROVIDER == 'groq' else Anthropic()
 
@@ -75,24 +88,34 @@ def run_agent(
     verbose=True,
     pre_tool_hooks=DEFAULT_PRE_HOOKS,
     post_tool_hooks=DEFAULT_POST_HOOKS,
+    history=None,
+    max_history=None,
+    use_tools=True,
 ):
     """Ask a question and let Claude use the tools until it answers. Returns the answer.
 
     tool_choice={'type': 'tool', 'name': ...} forces a tool call on every turn. It is only
     here to show that MAX_STEPS stops a loop that would never end on its own.
+
+    history is a list kept by the caller, so the next question continues this conversation.
+    max_history cuts it to the last messages before each question. use_tools=False sends no
+    tools, so the conversation is the only memory the model has.
     """
     client = client or default_client()
-    messages = [{'role': 'user', 'content': question}]
+    messages = history if history is not None else []
+    messages.append({'role': 'user', 'content': question})
+    if max_history:
+        trim_history(messages, max_history)
     log = print if verbose else (lambda *args: None)
-    log(describe(messages[0]))
+    log(describe(messages[-1]))
 
     for step in range(1, max_steps + 1):
         options = {'tool_choice': tool_choice} if tool_choice else {}
         response = client.messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
-            system=SYSTEM,
-            tools=tool_definitions(),
+            system=SYSTEM if use_tools else SYSTEM_NO_TOOLS,
+            tools=tool_definitions() if use_tools else [],
             messages=messages,
             **options,
         )

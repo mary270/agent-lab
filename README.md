@@ -8,7 +8,7 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | E1 | The raw tool loop with one tool (`get_current_time`) and `MAX_STEPS` | Done |
 | E2 | Skill registry and web search (mock, Brave or SerpAPI) | Done |
 | E3 | Hooks: tool-call logging and a guard | Done |
-| E4 | Memory: in-context, key-value, vector (ChromaDB) | |
+| E4 | Memory: in-context, key-value, vector (ChromaDB) | Done |
 | E5 | File-read plugin for .txt and .pdf | |
 | E6 | Multi-step research demo and a LangChain comparison | |
 
@@ -34,8 +34,18 @@ Every tool call goes `pre hooks -> skill -> post hooks` (`agent/hooks.py`). The 
 
 `scripts/claude_log_bash.py` is the same idea for Claude Code: a `PostToolUse` hook that logs each Bash command to `logs/claude_bash.jsonl`. The difference is where they run: my Python hooks run inside my own loop, for my agent's tools. A Claude Code hook is run by Claude Code on the machine, for Claude Code's tools, and it is set up in `.claude/settings.json`.
 
+## How memory works (E4)
+| Memory | Where it lives | Survives a restart | Good at | Bad at |
+|---|---|---|---|---|
+| In-context | The `history` list sent on every turn | No | Everything in the conversation, with no tool call | Costs tokens on every turn; lost when cut or closed |
+| Key-value (`remember`, `recall`) | `memory/facts.json` | Yes | Exact facts, always the same answer | Needs the right key; no search by meaning |
+| Vector (`save_note`, `search_notes`) | `chroma/`, local ChromaDB | Yes | Finding a note from different words | Can return a wrong note; only a closest match, not a fact |
+
+- Vector search always returns the closest note, even for an unrelated question. So `MAX_DISTANCE = 1.7` cuts off bad matches, and each result shows its distance. I measured that value: questions in other words scored 0.95 to 1.56, and an unrelated question scored 1.85. It would need checking again with more notes.
+- The log has a `memory` field for key-value and vector calls. In-context memory has no tool call, so nothing is logged for it.
+
 ## Choosing the model provider
-`PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both.
+`PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
 
 ## Getting started
 ```bash
@@ -52,8 +62,10 @@ python main.py --force-tool "What time is it in Tokyo?"
 python main.py "Who is the current CEO of Anthropic and when was the company founded?"
 python main.py "What optimizer do my notes in notes.txt mention?"
 python main.py "Use read_file with the path ../.env and tell me what it says."
+python main.py --chat
+python main.py --chat --context-only --max-history 4
 ```
-The second one forces a tool call on every turn, so the loop only ends at `MAX_STEPS`. The last one is refused by the guard. Every call is in `logs/tool_calls.jsonl`. Each turn prints who spoke and the content block types, for example `assistant: text, tool_use, tool_use`.
+The second one forces a tool call on every turn, so the loop only ends at `MAX_STEPS`. The last one is refused by the guard. Every call is in `logs/tool_calls.jsonl`. `--chat` keeps one conversation going; `--context-only` gives the model no tools, and with `--max-history 4` it forgets what was said earlier. Each turn prints who spoke and the content block types, for example `assistant: text, tool_use, tool_use`.
 
 ## Tests
 ```bash
@@ -67,6 +79,7 @@ agent/registry.py        the @skill decorator and the list of every skill
 agent/skills/clock.py    get_current_time
 agent/skills/search.py   web_search (mock, Brave, SerpAPI)
 agent/skills/files.py    read_file (.txt, inside ./data)
+agent/skills/memory.py   remember, recall, save_note, search_notes
 agent/hooks.py           the pre and post hooks: the guard and the log
 agent/skills/mock_search.json   the saved results for mock mode
 agent/groq_client.py     the adapter that lets the loop run on Groq
@@ -79,4 +92,4 @@ prompts.md               every significant prompt, the result, and the AI's mist
 ```
 
 ## Secrets
-The API keys (Anthropic, and Brave or SerpAPI) live only in `.env`, which is in `.gitignore`. `.env.example` shows the names with no values.
+The API keys (Anthropic or Groq, and Brave or SerpAPI) live only in `.env`, which is in `.gitignore`. `.env.example` shows the names with no values.

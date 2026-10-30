@@ -49,3 +49,28 @@ Every significant prompt I used, what came back, and what I changed. When the AI
 - **Real run:** on Groq, `notes.txt` was read, and `../.env` was blocked and logged as `blocked`. The agent explained it could not read the file instead of crashing.
 - **Design choice:** a guard that raises an error blocks the call, because a broken safety check must not let calls through. A logging hook that raises only prints a warning, because a full disk should not stop the agent.
 - **Limit I know about:** the guard only checks arguments called `path`. A future file tool must use that name, or the guard will not see it.
+
+## E4: Memory
+
+### 2026-10-30: three kinds of memory
+- **Tool:** Claude Code
+- **Prompt:** "start E4" (the E4 steps from the week 4 guide: in-context recall and what breaks when history is cut, `remember` and `recall` saved to JSON, `save_note` and `search_notes` on a local ChromaDB, and logging which memory was used).
+- **Result:** `agent/skills/memory.py`, `history`, `max_history` and `use_tools` in the loop, `--chat`, `--max-history` and `--context-only` in `main.py`, and a `memory` field in the log. 59 tests in total.
+- **Real runs on Groq:** with the full history it answered "Your name is Maryam". Cut to 4 messages, it said it did not have that information. After a restart it recalled the favourite dataset from the key-value store, and "Which optimiser does my advisor like?" found the note about "my supervisor" and "Adam" at distance 1.10.
+
+### Problems found only by running it
+- **Rate limit:** Groq's free tier allows 8,000 tokens a minute, and a 429 crashed the program. `GroqClient` now waits as long as Groq says and tries again, up to 3 times.
+- **The forgetting test proved nothing:** the model saved my name with `remember`, then found it with `recall`, so cutting the history changed nothing. `--context-only` sends no tools, so the conversation is the only memory.
+- **Wrong tool:** "What is my favourite dataset?" went to `search_notes`, not `recall`, and the agent said it did not know. The system prompt now says to try `recall`, then `search_notes`, then the keys `recall` lists.
+
+- **Crash in `--context-only`:** I asked about new Anthropic tools with no tools available, the model still tried to call `web_search`, and Groq answered 400 `tool_use_failed`, which ended the chat. Now the system prompt says there are no tools, a bad tool call is tried again, and a failed question prints a message and the chat continues.
+
+### Vector search can be wrong
+Vector search always returns the closest note. "What is the capital of France?" returned a note about the lab meeting, at distance 1.85. I measured my notes and set `MAX_DISTANCE = 1.7`, because right answers scored 0.95 to 1.56.
+
+### What each memory is good at
+| Memory | Good at | Bad at |
+|---|---|---|
+| In-context | Everything said in this conversation, with no tool call | Costs tokens every turn; lost when cut or closed |
+| Key-value | Exact facts, the same answer every time | Needs the right key |
+| Vector | Finding a note from different words | Can return a wrong note; needs a distance cut-off |
