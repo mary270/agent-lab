@@ -1,9 +1,9 @@
-"""Tests for the E1 loop. A fake client stands in for Claude, so they need no key or network."""
+"""Tests for the loop (E1). A fake client stands in for Claude, so they need no key or network."""
 
 from types import SimpleNamespace
 
 from agent.loop import run_agent
-from agent.tools import get_current_time
+from agent.skills.clock import get_current_time
 
 
 def text(value):

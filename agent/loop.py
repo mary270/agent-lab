@@ -8,6 +8,8 @@ An agent is a model and tools in a loop:
 3. Otherwise Claude is done: its text is the answer.
 
 MAX_STEPS makes sure the loop always ends, even if the model keeps asking for tools.
+
+E2: the tools come from the skill registry (agent/registry.py) instead of a hand-written list.
 """
 
 import os
@@ -15,13 +17,20 @@ import os
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
-from .tools import FUNCTIONS, TOOLS
+from . import skills  # noqa: F401  (registers every skill)
+from .groq_client import GroqClient
+from .registry import run_skill, tool_definitions
 
-load_dotenv()  # reads ANTHROPIC_API_KEY (and MODEL) from .env, which git never sees
+load_dotenv()  # reads the API keys, MODEL and SEARCH_MODE from .env, which git never sees
 
 MODEL = os.environ.get('MODEL', 'claude-haiku-5-5')  # a cheap model while developing
+PROVIDER = os.environ.get('PROVIDER', 'anthropic').strip().lower()  # anthropic or groq
 MAX_STEPS = 8
 MAX_TOKENS = 1024
+SYSTEM = (
+    'When you use web_search, end your answer with a Sources list giving the full URL of each '
+    'result you used. Write the URLs out in full, not as footnote marks.'
+)
 
 
 def describe(message):
@@ -36,13 +45,13 @@ def describe(message):
 
 def run_tool(block):
     """Run the function Claude asked for, and wrap the answer as a tool_result block."""
-    function = FUNCTIONS.get(block.name)
-    if function is None:
-        output, is_error = f'There is no tool called "{block.name}".', True
-    else:
-        output, is_error = function(**block.input)
+    output, is_error = run_skill(block.name, block.input)
     # tool_use_id links the result to the request, so Claude knows which call it answers.
     return {'type': 'tool_result', 'tool_use_id': block.id, 'content': output, 'is_error': is_error}
+
+
+def default_client():
+    return GroqClient() if PROVIDER == 'groq' else Anthropic()
 
 
 def run_agent(question, client=None, tool_choice=None, max_steps=MAX_STEPS, verbose=True):
@@ -51,7 +60,7 @@ def run_agent(question, client=None, tool_choice=None, max_steps=MAX_STEPS, verb
     tool_choice={'type': 'tool', 'name': ...} forces a tool call on every turn. It is only
     here to show that MAX_STEPS stops a loop that would never end on its own.
     """
-    client = client or Anthropic()
+    client = client or default_client()
     messages = [{'role': 'user', 'content': question}]
     log = print if verbose else (lambda *args: None)
     log(describe(messages[0]))
@@ -59,7 +68,12 @@ def run_agent(question, client=None, tool_choice=None, max_steps=MAX_STEPS, verb
     for step in range(1, max_steps + 1):
         options = {'tool_choice': tool_choice} if tool_choice else {}
         response = client.messages.create(
-            model=MODEL, max_tokens=MAX_TOKENS, tools=TOOLS, messages=messages, **options
+            model=MODEL,
+            max_tokens=MAX_TOKENS,
+            system=SYSTEM,
+            tools=tool_definitions(),
+            messages=messages,
+            **options,
         )
         # Claude's reply goes into the conversation as it is, tool_use blocks included.
         messages.append({'role': 'assistant', 'content': response.content})

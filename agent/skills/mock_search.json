@@ -1,0 +1,42 @@
+[
+  {
+    "keywords": [
+      "anthropic"
+    ],
+    "results": [
+      {
+        "title": "Dario Amodei - Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Dario_Amodei",
+        "snippet": "Dario Amodei is an American AI researcher and entrepreneur. He is the co-founder and CEO of Anthropic."
+      },
+      {
+        "title": "Anthropic - Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Anthropic",
+        "snippet": "Anthropic PBC is an American AI company founded in 2021. Its CEO is Dario Amodei and its president is Daniela Amodei."
+      },
+      {
+        "title": "Company \\ Anthropic",
+        "url": "https://www.anthropic.com/company",
+        "snippet": "Anthropic is an AI safety and research company working to build reliable, interpretable, and steerable AI systems."
+      }
+    ]
+  },
+  {
+    "keywords": [
+      "python",
+      "release"
+    ],
+    "results": [
+      {
+        "title": "Python Release Schedule - Python Developer's Guide",
+        "url": "https://devguide.python.org/versions/",
+        "snippet": "The status of each Python version: which are in bugfix, security-only, and end-of-life support."
+      },
+      {
+        "title": "Download Python | Python.org",
+        "url": "https://www.python.org/downloads/",
+        "snippet": "Download the latest Python release for Windows, Linux/UNIX, macOS and other platforms."
+      }
+    ]
+  }
+]

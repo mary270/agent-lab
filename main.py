@@ -5,11 +5,15 @@
 """
 
 import argparse
+import sys
 
 from agent.loop import run_agent
 
 
 def main():
+    # Windows terminals default to cp1252, which crashes on characters models often use.
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
     parser = argparse.ArgumentParser(description='Ask the research agent a question.')
     parser.add_argument('question')
     parser.add_argument(

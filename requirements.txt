@@ -2,4 +2,6 @@ anthropic==2.1.0
 python-dotenv==1.2.4
 # Windows has no timezone database of its own; zoneinfo reads it from tzdata.
 tzdata==2026.5
+# web_search calls the search APIs with httpx (and its tests fake the server with it).
+httpx==0.28.1
 pytest==9.1.1

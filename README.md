@@ -6,7 +6,7 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | Exercise | What it adds | Status |
 |---|---|---|
 | E1 | The raw tool loop with one tool (`get_current_time`) and `MAX_STEPS` | Done |
-| E2 | Skill registry and web search | |
+| E2 | Skill registry and web search (mock, Brave or SerpAPI) | Done |
 | E3 | Hooks: tool-call logging and a guard | |
 | E4 | Memory: in-context, key-value, vector (ChromaDB) | |
 | E5 | File-read plugin for .txt and .pdf | |
@@ -17,6 +17,17 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 2. If Claude's answer has `stop_reason == "tool_use"`, it is asking for a tool. Claude never runs code: `agent/loop.py` runs the Python function and sends the result back as a `tool_result` block, linked to the request by `tool_use_id`.
 3. This repeats until Claude answers with text. `MAX_STEPS = 8` stops the loop if it never does.
 4. Tool errors (an unknown timezone, an unknown tool) are sent back with `is_error: true`, so the model can fix its call instead of the program crashing.
+
+## How skills work (E2)
+1. Each tool is a Python function with the `@skill` decorator (`agent/registry.py`), which stores its name, description, JSON schema and the function itself.
+2. The loop builds the `tools=[...]` list it sends to Claude from the registry, and runs a tool by its name through `run_skill()`. A new tool is one decorated function: the loop does not change.
+3. `web_search(query, count)` returns only the title, URL and snippet of the top 5 results. `SEARCH_MODE` in `.env` picks where they come from:
+   - `mock` (the default): saved results from `agent/skills/mock_search.json`. No key, no network, no quota.
+   - `brave` or `serpapi`: the real API, with its key in `.env`. Results are cached in `.search_cache/`, so the same question twice costs one search.
+4. No key, a timeout, a 429 or any other failure comes back as an error `tool_result` (`is_error: true`), so the model can try again or answer without search. The loop never crashes.
+
+## Choosing the model provider
+`PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both.
 
 ## Getting started
 ```bash
@@ -30,6 +41,7 @@ copy .env.example .env      # then put your Anthropic API key in .env
 ```bash
 python main.py "What time is it in Tokyo and London?"
 python main.py --force-tool "What time is it in Tokyo?"
+python main.py "Who is the current CEO of Anthropic and when was the company founded?"
 ```
 The second one forces a tool call on every turn, so the loop only ends at `MAX_STEPS`. Each turn prints who spoke and the content block types, for example `assistant: text, tool_use, tool_use`.
 
@@ -37,16 +49,20 @@ The second one forces a tool call on every turn, so the loop only ends at `MAX_S
 ```bash
 python -m pytest
 ```
-The tests use a fake client instead of Claude, so they need no API key and no network.
+The tests use a fake client instead of Claude, and mock search or a fake search server (`httpx.MockTransport`), so they need no API key and no network.
 
 ## Files
 ```
-agent/tools.py   the tools: their definitions for Claude and their Python functions
-agent/loop.py    the agent loop
-main.py          ask a question from the terminal
-tests/           tests with a fake client
-prompts.md       every significant prompt, the result, and the AI's mistakes
+agent/registry.py        the @skill decorator and the list of every skill
+agent/skills/clock.py    get_current_time
+agent/skills/search.py   web_search (mock, Brave, SerpAPI)
+agent/skills/mock_search.json   the saved results for mock mode
+agent/groq_client.py     the adapter that lets the loop run on Groq
+agent/loop.py            the agent loop
+main.py                  ask a question from the terminal
+tests/                   tests with a fake client
+prompts.md               every significant prompt, the result, and the AI's mistakes
 ```
 
 ## Secrets
-The API key lives only in `.env`, which is in `.gitignore`. `.env.example` shows the names with no values.
+The API keys (Anthropic, and Brave or SerpAPI) live only in `.env`, which is in `.gitignore`. `.env.example` shows the names with no values.
