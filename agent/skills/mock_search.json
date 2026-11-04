@@ -1,6 +1,71 @@
 [
   {
     "keywords": [
+      "cohere"
+    ],
+    "results": [
+      {
+        "title": "Cohere - Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Cohere",
+        "snippet": "Cohere is a Canadian AI company founded in 2019 by Aidan Gomez, Ivan Zhang and Nick Frosst. Gomez is a co-author of the 2017 Transformer paper."
+      },
+      {
+        "title": "[1706.03762] Attention Is All You Need - arXiv",
+        "url": "https://arxiv.org/abs/1706.03762",
+        "snippet": "Authors: Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Lukasz Kaiser, Illia Polosukhin."
+      }
+    ]
+  },
+  {
+    "keywords": [
+      "attention is all you need"
+    ],
+    "results": [
+      {
+        "title": "[1706.03762] Attention Is All You Need - arXiv",
+        "url": "https://arxiv.org/abs/1706.03762",
+        "snippet": "Authors: Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Lukasz Kaiser, Illia Polosukhin."
+      }
+    ]
+  },
+  {
+    "keywords": [
+      "transformer"
+    ],
+    "results": [
+      {
+        "title": "[1706.03762] Attention Is All You Need - arXiv",
+        "url": "https://arxiv.org/abs/1706.03762",
+        "snippet": "Authors: Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Lukasz Kaiser, Illia Polosukhin."
+      }
+    ]
+  },
+  {
+    "keywords": [
+      "adamw"
+    ],
+    "results": [
+      {
+        "title": "[1711.05101] Decoupled Weight Decay Regularization - arXiv",
+        "url": "https://arxiv.org/abs/1711.05101",
+        "snippet": "Authors: Ilya Loshchilov, Frank Hutter. The paper proposes AdamW, which decouples weight decay from the gradient-based update of Adam."
+      }
+    ]
+  },
+  {
+    "keywords": [
+      "mel"
+    ],
+    "results": [
+      {
+        "title": "Mel scale - Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Mel_scale",
+        "snippet": "The mel scale is a perceptual scale of pitches. It was proposed by Stevens, Volkmann and Newman in 1937."
+      }
+    ]
+  },
+  {
+    "keywords": [
       "anthropic"
     ],
     "results": [

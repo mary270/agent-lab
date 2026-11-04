@@ -14,7 +14,8 @@ from types import SimpleNamespace
 import httpx
 
 URL = 'https://api.groq.com/openai/v1/chat/completions'
-DEFAULT_MODEL = 'openai/gpt-oss-20b'
+# The 20b model looped on multi-step questions, so the default is the larger one.
+DEFAULT_MODEL = 'openai/gpt-oss-120b'
 TIMEOUT_SECONDS = 60
 MAX_RETRIES = 3  # the free tier allows only a few thousand tokens a minute
 MAX_WAIT_SECONDS = 30  # a longer wait means a daily limit, so retrying will not help

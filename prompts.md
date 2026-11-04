@@ -89,3 +89,24 @@ Vector search always returns the closest note. "What is the capital of France?" 
 
 ### Not done: the Claude document block comparison
 - The guide asks to compare sending a PDF straight to Claude with my extracted text. I have no Anthropic key, so I did not run it and have no results to report.
+
+## E6: The research demo
+
+### 2026-10-30: system prompt, questions and comparison
+- **Tool:** Claude Code
+- **Prompt:** "start E6" (the E6 steps from the week 4 guide: a ReAct-style system prompt with cited sources, 3 multi-hop questions, a LangChain or LlamaIndex rebuild of the search and file part, and 5 comparison bullets).
+- **Result:** `demo.py`, a research system prompt, `compare/langchain_agent.py`, and saved mock results for the three questions. 85 tests in total.
+- **Result of the demo:** 3 of 3 questions passed in 2 full runs, each with at least 2 different tools. Those runs used mock search, with results I wrote from known facts, so they test the agent's steps and not live web search. The final run needs a live search key.
+
+### System prompt
+- **Prompt used:** "You are a research agent. Work in steps: write a one-line plan, use a tool, read what it returned, then decide the next step. Answer only from what the tools returned, and say so if they did not give you the answer. Do not use your own knowledge of the facts." It is followed by the rules on sources, memory, PDFs and data.
+- **Why:** with no tools, the model described a product called "Duet" as if it were real in 2 of 3 runs (E4). Answering only from tool results with sources is the fix for that.
+
+### Problems found only by running it
+- **Wrong model:** on question 3, `openai/gpt-oss-20b` read "mel spectrogram" on page 2, then decided the page named no audio representation, and looped until `MAX_STEPS` without an answer. A higher `MAX_STEPS` would only have hidden it. `openai/gpt-oss-120b` answered correctly, so it is the new default.
+- **AI bug:** `recall('lab_start_year')` missed the key "lab start year". Keys now treat underscores and hyphens as spaces.
+- **Checker too strict:** the model wrote "Gómez", and `demo.py` reported "Gomez" as missing. The check now ignores accents. The check only looks for words, so I still read the answers.
+- **Security gap from the rebuild:** LangChain calls tools directly, so the guard did not run and the first version read `../requirements.txt`. `read_file` has no path check of its own, because I put that in a hook. A hook only protects calls that go through my loop.
+
+### LangChain comparison
+See the README. The main lesson: the framework saved code, but my guard and log did not come with it.

@@ -25,7 +25,7 @@ MAX_DISTANCE = 1.7
 
 
 def clean_key(key):
-    return ' '.join(str(key).lower().split())
+    return ' '.join(str(key).lower().replace('_', ' ').replace('-', ' ').split())
 
 
 def read_facts():

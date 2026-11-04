@@ -34,6 +34,9 @@ PROVIDER = os.environ.get('PROVIDER', 'anthropic').strip().lower()  # anthropic 
 MAX_STEPS = 8
 MAX_TOKENS = 1024
 SYSTEM = (
+    'You are a research agent. Work in steps: write a one-line plan, use a tool, read what it '
+    'returned, then decide the next step. Answer only from what the tools returned, and say so '
+    'if they did not give you the answer. Do not use your own knowledge of the facts. '
     'When you use web_search, end your answer with a Sources list giving the full URL of each '
     'result you used. Write the URLs out in full, not as footnote marks. Before saying you do '
     'not know something about the user, try recall and then search_notes. If recall does not '

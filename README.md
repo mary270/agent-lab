@@ -10,7 +10,7 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | E3 | Hooks: tool-call logging and a guard | Done |
 | E4 | Memory: in-context, key-value, vector (ChromaDB) | Done |
 | E5 | File-read plugin for .txt and .pdf | Done, except the Claude document block comparison |
-| E6 | Multi-step research demo and a LangChain comparison | |
+| E6 | Multi-step research demo and a LangChain comparison | Built; live search run and demo video to do |
 
 ## How the loop works (E1)
 1. The question and the tool definitions are sent to Claude.
@@ -51,6 +51,26 @@ Every tool call goes `pre hooks -> skill -> post hooks` (`agent/hooks.py`). The 
 - Missing, broken or scanned files and unsupported types come back as clear error tool results.
 - Text from files and web results is data, not instructions. The system prompt says so, because a PDF can contain text written to trick the model. The guard is the real control: it still holds if the model is tricked.
 
+## The research demo (E6)
+`demo.py` saves three remembered facts, then asks three questions. Each needs a file, a web search and a remembered fact. For each one it prints the answer, the tools used, and any expected words missing from the answer.
+
+```bash
+python demo.py
+```
+It runs with only free tiers: a Groq key for the model, plus a Brave or SerpAPI key for live search. Without a search key, `SEARCH_MODE=mock` uses saved results that cover these questions. The first line it prints says which mode ran.
+
+## LangChain comparison (E6)
+`compare/langchain_agent.py` rebuilds the search and file part with LangChain's `create_agent`:
+```bash
+pip install -r compare/requirements.txt
+python -m compare.langchain_agent "In kestrel_report.pdf, which optimizer did the best run use?"
+```
+- **Less code:** about 60 lines, because LangChain writes the loop. Mine is about 140 lines, but I can explain each one.
+- **Hooks do not carry over:** LangChain calls the tools directly, so my guard and log did not run. The first version read `../requirements.txt`, outside `./data`. I had to call the guard by hand, and those calls are still not logged.
+- **Debugging:** in my loop, each turn prints its messages and tool results, and the bad `recall` key was easy to see. With LangChain the steps happen inside `invoke()`, so I only read them from the result afterwards.
+- **Control:** retries, the system prompt and the tool list are one-line options in LangChain. In my loop I had to write them, but a change like `--context-only` was also simple to add.
+- **Same answer:** on the one question I tried, both used the same tools and gave the same answer, because the model and skill functions are the same. The framework changes who runs the loop, not how good the agent is. One question is not a benchmark.
+
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
 
@@ -89,6 +109,8 @@ agent/skills/search.py   web_search (mock, Brave, SerpAPI)
 agent/skills/files.py    read_file and index_file (.txt and .pdf, inside ./data)
 agent/skills/memory.py   remember, recall, save_note, search_notes
 agent/hooks.py           the pre and post hooks: the guard and the log
+demo.py                  the three multi-step questions
+compare/                 the LangChain version
 agent/skills/mock_search.json   the saved results for mock mode
 agent/groq_client.py     the adapter that lets the loop run on Groq
 agent/loop.py            the agent loop

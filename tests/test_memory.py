@@ -90,6 +90,13 @@ def test_a_fact_is_saved_to_disk_and_read_back():
     assert recall('user  name') == ('Maryam', False)
 
 
+def test_a_key_matches_with_underscores_or_hyphens():
+    remember('lab start year', '2020')
+
+    assert recall('lab_start_year')[0] == '2020'
+    assert recall('Lab-Start-Year')[0] == '2020'
+
+
 def test_saving_again_replaces_the_value():
     remember('city', 'Lahore')
     remember('city', 'Karachi')
