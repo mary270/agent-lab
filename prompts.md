@@ -135,4 +135,4 @@ See the README. The main lesson: the framework saved code, but my guard and log 
   - The tool list is checked when a tool runs, not only when the tools are sent. A model can write the name of a tool it was never sent, so the check has to be in my code.
   - A skill name that is not registered raises an error, so a typo in a worker's tool list is found at once and not as a silently missing tool.
   - The defaults did not change, so the week 4 demos behave as before.
-- **What I checked myself:** (fill in)
+- **What I checked myself:** I ran `python main.py "What time is it in Tokyo?"` on Groq after the change. The agent called `get_current_time` and answered in 2 steps, the same as in week 4, so the new options did not change the default behaviour.
