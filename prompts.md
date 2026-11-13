@@ -110,3 +110,17 @@ Vector search always returns the closest note. "What is the capital of France?" 
 
 ### LangChain comparison
 See the README. The main lesson: the framework saved code, but my guard and log did not come with it.
+
+## Week 5a: MCP client
+
+### 2026-11-13: my agent as a second client of the RunBoard MCP server
+- **Tool:** Claude Code
+- **Prompt:** "start the second client" (the week 5a guide asks for the MCP server to work from Claude Code and from one more client, Cursor or a custom one).
+- **Result:** `agent/mcp_bridge.py`, `mcp_demo.py` and 15 tests. The bridge registers an MCP server's tools as skills, so `agent/loop.py` did not change and the E3 hooks log MCP calls too. 100 tests in total.
+- **Decisions:**
+  - The second client is my week 4 agent, not a new script, because the supervisor's worker will need the same bridge.
+  - Tools are named `mcp__<server>__<tool>`, the convention Claude Code uses.
+  - The model gets a `read_resource` tool, because a resource is chosen by the app and the model cannot ask for one on its own.
+  - `confirm_writes` asks before any tool the server did not mark read-only. Claude Code does this for me; my own client has to do it itself.
+  - One connection stays open for the whole conversation (anyio's blocking portal), instead of starting the server again for each call.
+- **Result of the live run:** on Groq (`openai/gpt-oss-120b`), `python mcp_demo.py` answered "What are my top runs in RunBoard?" in 2 steps. It called `mcp__runboard__read_resource` with `runs://top` and listed my 7 top runs. The call is in `logs/tool_calls.jsonl` with status `ok`.
