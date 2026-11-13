@@ -77,7 +77,13 @@ def to_anthropic_response(data):
             arguments = {}  # run_skill then sends "Bad arguments" back to the model
         content.append(SimpleNamespace(type='tool_use', id=call['id'], name=call['function']['name'], input=arguments))
     has_calls = any(block.type == 'tool_use' for block in content)
-    return SimpleNamespace(stop_reason='tool_use' if has_calls else 'end_turn', content=content)
+    # Token counts under Anthropic's names, so tracing reads them the same from both
+    # providers. Groq calls them prompt_tokens and completion_tokens.
+    counts = data.get('usage') or {}
+    usage = SimpleNamespace(
+        input_tokens=counts.get('prompt_tokens', 0), output_tokens=counts.get('completion_tokens', 0)
+    )
+    return SimpleNamespace(stop_reason='tool_use' if has_calls else 'end_turn', content=content, usage=usage)
 
 
 class GroqClient:

@@ -89,6 +89,16 @@ A host such as Claude Code does three things that my client had to do itself:
 
 The MCP SDK is async and my loop is not, so the bridge runs the client on a background thread (anyio's blocking portal) and keeps one connection open for the whole conversation.
 
+## One loop, several agents (week 5a)
+A supervisor needs workers with different jobs. Instead of a second loop, `run_agent` takes two options:
+```python
+run_agent(question, tools=['web_search', 'read_file'], system='You are the research worker...')
+```
+- **`tools`** is a list of skill names. The agent is sent only those tools. It is also refused any other tool, because a model can still write the name of a tool it was not sent. Not sending a tool is a hint; refusing to run it is the control.
+- **`system`** replaces the research agent's instructions.
+
+Left out, the agent has every skill and the research prompt, so `main.py`, `demo.py` and `mcp_demo.py` work as before. The Groq adapter now also passes the token counts on (`response.usage`), under Anthropic's names, for the tracing layer.
+
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
 

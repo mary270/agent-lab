@@ -153,3 +153,23 @@ def test_no_tools_mode_tells_the_model_it_has_none():
     run_agent('Hi', client=client, use_tools=False, verbose=False)
 
     assert 'no tools' in sent[0]['messages'][0]['content']
+
+
+def test_token_counts_are_passed_on_under_anthropics_names():
+    answer = httpx.Response(
+        200,
+        json={'choices': [{'message': {'content': 'Hi.'}}], 'usage': {'prompt_tokens': 120, 'completion_tokens': 8}},
+    )
+    client, _ = client_for(answer)
+
+    response = client.messages.create(max_tokens=10, tools=[], messages=[{'role': 'user', 'content': 'Hi'}])
+
+    assert (response.usage.input_tokens, response.usage.output_tokens) == (120, 8)
+
+
+def test_an_answer_without_token_counts_reports_zero():
+    client, _ = client_for(reply({'content': 'Hi.'}))
+
+    response = client.messages.create(max_tokens=10, tools=[], messages=[{'role': 'user', 'content': 'Hi'}])
+
+    assert (response.usage.input_tokens, response.usage.output_tokens) == (0, 0)

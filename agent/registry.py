@@ -42,9 +42,19 @@ def skill(description, input_schema, name=None):
     return register
 
 
-def tool_definitions():
-    """The tools=[...] list for messages.create, built from the registry."""
-    return [s.definition() for s in SKILLS.values()]
+def tool_definitions(names=None):
+    """The tools=[...] list for messages.create, built from the registry.
+
+    names limits the list to those skills, so an agent can be given only the tools for its
+    job (week 5a: each worker has its own). None means every skill. A name that is not
+    registered is a mistake in the caller, so it raises instead of being skipped.
+    """
+    if names is None:
+        return [s.definition() for s in SKILLS.values()]
+    unknown = [name for name in names if name not in SKILLS]
+    if unknown:
+        raise ValueError(f'No skill called {", ".join(unknown)} is registered.')
+    return [SKILLS[name].definition() for name in names]
 
 
 def run_skill(name, arguments):

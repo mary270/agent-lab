@@ -64,3 +64,18 @@ def test_unknown_tools_and_bad_arguments_are_errors_not_crashes():
     output, is_error = run_skill('get_current_time', {'city': 'Tokyo'})
     assert is_error is True
     assert 'Bad arguments' in output
+
+
+def test_the_tool_list_can_be_limited_to_some_skills_in_the_order_given():
+    names = [tool['name'] for tool in tool_definitions(['web_search', 'get_current_time'])]
+
+    assert names == ['web_search', 'get_current_time']
+
+
+def test_an_empty_list_means_no_tools_not_every_tool():
+    assert tool_definitions([]) == []
+
+
+def test_asking_for_a_skill_that_is_not_registered_is_an_error():
+    with pytest.raises(ValueError, match='launch_rocket'):
+        tool_definitions(['get_current_time', 'launch_rocket'])
