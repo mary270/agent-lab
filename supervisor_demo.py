@@ -32,11 +32,19 @@ def main():
         workers = build_workers(connection, extra_runboard_hooks=[confirm_writes(connection)])
         print(f'=== {request}\n')
         # The trace is started here, so that this script can print it afterwards.
+        crash = None
         with tracing.start_trace(request) as trace:
             try:
                 decision, result = run_supervisor(request, workers)
             except (StructuredOutputError, RuntimeError) as error:
-                sys.exit(f'The request failed: {error}')
+                crash = error
+
+    # Exiting happens out here, after the MCP connection has closed cleanly. sys.exit()
+    # inside the "with" was turned into a long ExceptionGroup traceback by the connection.
+    if crash:
+        print(f'\nThe request failed: {crash}\n\nTrace {trace.trace_id}, up to the failure:\n')
+        print(tracing.tree(trace.spans))
+        sys.exit(1)
 
     print(f'\nRouted to: {decision.worker}')
     print(f'Status:    {result.status}')

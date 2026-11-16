@@ -183,3 +183,20 @@ See the README. The main lesson: the framework saved code, but my guard and log 
 - **Also fixed:** `routing_eval.py` replaced `eval/routing_results.json` on every run, which overwrote the results the README quotes. A run now goes to its own dated file in `eval/runs/`, and only `--save` replaces the committed file.
 - **Result of the live run, on Groq:** "What are my top runs in RunBoard?" gave one tree: request, supervisor, its routing call, the `runboard` worker, three model calls and one `read_resource` tool call. Supervisor 664 tokens, worker 3,823 tokens. The routing was about 15% of the request's tokens, and the worker's report call cost more than the routing.
 - **What I checked myself:** I ran `python supervisor_demo.py "What are my top runs in RunBoard?"` and then `python trace_view.py`. Both printed the same tree for trace `6a8cc06b`: request, supervisor, its routing call, the `runboard` worker, three model calls and one `read_resource` tool call. I added up the worker's three `chat` lines by hand (804 + 1,422 + 844 input, 70 + 368 + 451 output) and they match the totals the trace prints (3,070 and 889).
+
+### 2026-11-16: replay, a tool broken on purpose, and the cost table
+- **Tool:** Claude Code
+- **Prompt:** "Start Phase E" (the rest of the week 5a guide's E5: `replay.py` that re-runs a saved transcript up to step N with a stubbed tool result, break one tool on purpose and find it from the trace, and a cost table of tokens per agent for the 5 eval runs).
+- **Result:** `agent/transcripts.py`, `replay.py`, `broken_tool_demo.py`, `cost_table.py`, `eval/cost_table.json` and 20 tests. 183 tests in total.
+- **Decisions:**
+  - A transcript is saved after every step of a traced agent, so a run that crashes still leaves one.
+  - The transcript holds the full tool definitions, so a replay needs neither the registry nor a running MCP server.
+  - A replay makes one model call and runs no tool, so it can never write.
+  - Secrets are removed from transcripts, but long text is kept whole. A tool result cut to 200 characters could not be replayed faithfully.
+  - The cost table answers "no" to every write, so it never saves a run in RunBoard.
+- **Bug found by running it:** `sys.exit()` inside the MCP connection's `with` block came out as a long ExceptionGroup traceback, because the connection's background thread wrapped the exit. `supervisor_demo.py` had the same mistake since the supervisor PR. Both scripts now leave the block first and exit after it.
+- **Result of the broken tool, live on Groq:** the request crashed with a Groq 400 error that does not mention the clock. The trace showed the real cause: `get_current_time` failed first, in 1 ms, with `{'timezone': 'Asia/Tokyo'}`, the argument its own definition asked for, and "unexpected keyword argument 'timezone'". The model then tried malformed tool calls and Groq rejected them for 12 seconds. The replay with a good time answered "21:30 JST", so the model was fine and the tool was at fault.
+- **Result of the cost table, live on Groq:** 40,955 tokens for 5 requests in 4 minutes. The supervisor used 3,439 of them (8%). Only 2 of 5 requests finished as `done`.
+- **What the cost table found that I did not expect to look for:** two research requests hit `MAX_STEPS`. The traces show 7 web searches each, almost all successful. The research worker kept searching and never answered, and those two requests cost 13,307 and 16,766 tokens, against 2,777 for the one that finished. It is not fixed in this PR. The likely fix is a rule in the research worker's instructions for when to stop searching, and then the table has to be measured again.
+- **Cost of the measurement itself:** the two long requests made about 14 live SerpAPI searches, out of the free 250 a month.
+- **What I checked myself:** (fill in)

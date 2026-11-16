@@ -14,7 +14,8 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | Week 5a | MCP client: the agent uses the tools of my RunBoard MCP server | Done |
 | Week 5a | Supervisor routing to two workers, with validated hand-offs | Done |
 | Week 5a | Routing eval: the supervisor against a single agent | Done |
-| Week 5a | Tracing: one tree per request, with tokens per agent | Done; replay and cost table to do |
+| Week 5a | Tracing: one tree per request, with tokens per agent | Done |
+| Week 5a | Replay, a tool broken on purpose, and the cost table | Done; the research worker searches too long (see the cost table) |
 
 ## How the loop works (E1)
 1. The question and the tool definitions are sent to Claude.
@@ -195,6 +196,63 @@ python trace_view.py 1dbd778f   # one trace, by the start of its id
 
 What the trace above shows that the old log could not: the supervisor's routing is cheap (664 tokens of 4,487, about 15%), and the worker's report call (823 in, 284 out) costs more than the routing.
 
+## Replay: was it the model or the tool? (week 5a)
+A trace shows where a run went wrong, but not who is to blame. During a traced request each agent's conversation is saved to `logs/transcripts/`, with its instructions and full tool definitions. `replay.py` takes that conversation up to step N, puts a tool result of my choosing in place of the real one, and asks the model for its next move:
+```bash
+python replay.py --list
+python replay.py 6a8cc06b35d0-runboard                    # show its steps
+python replay.py 6a8cc06b35d0-runboard --step 1           # ask again with the recorded result
+python replay.py 6a8cc06b35d0-runboard --step 1 --result "Friday 13:00 (JST)"
+```
+- The model does the right thing with a good result: the tool was at fault.
+- The model still goes wrong with a good result: the model, or its prompt, is.
+
+A replay makes one model call and runs no tool, so it can never write anything.
+
+### Breaking a tool on purpose
+```bash
+python broken_tool_demo.py
+```
+The script changes `get_current_time` so its function expects `tz`, while its definition still tells the model `timezone`. Then it asks "What time is it in Tokyo right now?". Live on Groq, 16 November 2026:
+```
+The request crashed: Groq answered 400: ... "code":"tool_use_failed" ...
+
+request  (15126 ms)
+  invoke_agent supervisor  (14785 ms, ERROR)
+    chat  (1686 ms, 461 in + 177 out tokens)
+    invoke_agent research  (13094 ms, ERROR)
+      chat  (583 ms, 516 in + 53 out tokens)
+      execute_tool get_current_time  (1 ms, result 92 chars, ERROR)
+      chat  (12501 ms, 0 in + 0 out tokens, ERROR)
+
+   tool:      get_current_time
+   agent:     research
+   arguments: {'timezone': 'Asia/Tokyo'}
+   error:     Bad arguments for get_current_time: function() got an unexpected keyword argument 'timezone'
+```
+The error the user sees is from Groq and says nothing about the clock. The trace shows the real order: the tool failed first, in 1 ms, with the argument its own definition asked for. After that the model tried to work around the error with malformed tool calls, and Groq rejected them for 12 seconds until the request crashed. The replay, with a good time in place of the error, answered "21:30 JST". So the model was fine and the tool was at fault.
+
+### What the supervisor costs
+```bash
+python cost_table.py          # saved to its own dated file in eval/runs/
+python cost_table.py --save   # replaces eval/cost_table.json
+```
+The five routing-eval requests, run all the way through and added up per agent from their traces. Groq, 16 November 2026 (`eval/cost_table.json`):
+
+| Case | Worker | Status | Supervisor tokens | Worker tokens | Total | Model calls | Tool calls |
+|---|---|---|---|---|---|---|---|
+| runboard-read | runboard | done | 568 | 4,015 | 4,583 | 4 | 1 |
+| runboard-write | runboard | failed | 650 | 2,872 | 3,522 | 4 | 1 |
+| research-web | research | failed | 642 | 12,665 | 13,307 | 9 | 8 |
+| research-file | research | done | 745 | 2,032 | 2,777 | 4 | 1 |
+| tricky | research | failed | 834 | 15,932 | 16,766 | 9 | 8 |
+| **Total** | | | **3,439** | **37,516** | **40,955** | **30** | |
+
+Only 2 of the 5 requests finished as `done`, so this table is a result about the workers as much as about cost:
+- **runboard-write failed on purpose.** The script answers "no" to every write, so nothing is saved in RunBoard, and the worker reported `failed`. A real save would cost a little more.
+- **research-web and tricky hit `MAX_STEPS`.** The traces show why: the research worker ran 7 web searches, almost all of them successful, and never stopped to answer. On an earlier day the same question finished in 5 steps. The worker has no rule for when it has searched enough.
+- **The supervisor is the cheap part:** 8% of all tokens, about 690 per request. The cost of this system is the worker's loop, and one worker that does not stop costs more than five routing calls.
+
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
 
@@ -244,6 +302,11 @@ routing_eval.py          the 5-case routing eval: supervisor against a single ag
 eval/routing_results.json   the eval results the README quotes (replaced only by --save)
 agent/tracing.py         traces: spans, redaction, the tree and tokens per agent
 trace_view.py            show a saved trace
+agent/transcripts.py     save and load each agent's conversation
+replay.py                replay a transcript up to one step with a chosen tool result
+broken_tool_demo.py      break a tool on purpose and find it from the trace and a replay
+cost_table.py            tokens per agent for the five eval requests
+eval/cost_table.json     the cost table the README quotes (replaced only by --save)
 agent/skills/mock_search.json   the saved results for mock mode
 agent/groq_client.py     the adapter that lets the loop run on Groq
 agent/loop.py            the agent loop

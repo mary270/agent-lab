@@ -2,7 +2,7 @@
 
 import pytest
 
-from agent import hooks, tracing
+from agent import hooks, tracing, transcripts
 from agent.skills import memory
 
 
@@ -14,8 +14,9 @@ def log_to_a_temporary_file(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def trace_to_a_temporary_file(monkeypatch, tmp_path):
-    """Tests never write to the real logs/traces.jsonl."""
+    """Tests never write to the real logs/traces.jsonl or logs/transcripts/."""
     monkeypatch.setattr(tracing, 'TRACE_FILE', tmp_path / 'logs' / 'traces.jsonl')
+    monkeypatch.setattr(transcripts, 'TRANSCRIPT_DIR', tmp_path / 'logs' / 'transcripts')
 
 
 @pytest.fixture(autouse=True)

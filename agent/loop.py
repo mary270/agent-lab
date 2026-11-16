@@ -29,6 +29,7 @@ from .groq_client import GroqClient
 from .hooks import DEFAULT_POST_HOOKS, DEFAULT_PRE_HOOKS, ToolEvent, run_post_hooks, run_pre_hooks
 from .registry import run_skill, tool_definitions
 from .tracing import trace_tool_call
+from .transcripts import save_if_tracing
 
 load_dotenv()  # reads the API keys, MODEL and SEARCH_MODE from .env, which git never sees
 
@@ -131,18 +132,24 @@ def run_agent(
     log = print if verbose else (lambda *args: None)
     log(describe(messages[-1]))
 
+    system = system or (SYSTEM if use_tools else SYSTEM_NO_TOOLS)
+    definitions = tool_definitions(tools) if use_tools else []
+
     for step in range(1, max_steps + 1):
         options = {'tool_choice': tool_choice} if tool_choice else {}
         response = client.messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
-            system=system or (SYSTEM if use_tools else SYSTEM_NO_TOOLS),
-            tools=tool_definitions(tools) if use_tools else [],
+            system=system,
+            tools=definitions,
             messages=messages,
             **options,
         )
         # Claude's reply goes into the conversation as it is, tool_use blocks included.
         messages.append({'role': 'assistant', 'content': response.content})
+        # Week 5a: inside a traced request the conversation is saved after every step, so
+        # it can be replayed later (replay.py), even if the run crashes after this point.
+        save_if_tracing(system, definitions, messages)
         log(describe(messages[-1]) + f'   (step {step}, stop_reason={response.stop_reason})')
 
         if response.stop_reason != 'tool_use':
@@ -157,6 +164,7 @@ def run_agent(
                 results.append(result)
         # Tool results are sent back as a user message: they are what "the world" says.
         messages.append({'role': 'user', 'content': results})
+        save_if_tracing(system, definitions, messages)
         log(describe(messages[-1]))
 
     return f'Stopped after {max_steps} steps without a final answer (MAX_STEPS).'

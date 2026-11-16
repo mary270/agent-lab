@@ -1,0 +1,92 @@
+[
+  {
+    "id": "runboard-read",
+    "expected": "runboard",
+    "routed_to": "runboard",
+    "status": "done",
+    "trace_id": "4fed51b1a7804393bb04ea1ca3c270e1",
+    "supervisor": {
+      "calls": 1,
+      "input_tokens": 461,
+      "output_tokens": 107
+    },
+    "worker": {
+      "calls": 3,
+      "input_tokens": 3076,
+      "output_tokens": 939
+    },
+    "tool_calls": 1
+  },
+  {
+    "id": "runboard-write",
+    "expected": "runboard",
+    "routed_to": "runboard",
+    "status": "failed",
+    "trace_id": "d271d38363e643eab9e8ff84db1be613",
+    "supervisor": {
+      "calls": 1,
+      "input_tokens": 497,
+      "output_tokens": 153
+    },
+    "worker": {
+      "calls": 3,
+      "input_tokens": 2365,
+      "output_tokens": 507
+    },
+    "tool_calls": 1
+  },
+  {
+    "id": "research-web",
+    "expected": "research",
+    "routed_to": "research",
+    "status": "failed",
+    "trace_id": "a87c305421f3404b91550ba3f629559a",
+    "supervisor": {
+      "calls": 1,
+      "input_tokens": 463,
+      "output_tokens": 179
+    },
+    "worker": {
+      "calls": 8,
+      "input_tokens": 11606,
+      "output_tokens": 1059
+    },
+    "tool_calls": 8
+  },
+  {
+    "id": "research-file",
+    "expected": "research",
+    "routed_to": "research",
+    "status": "done",
+    "trace_id": "362a033ce30d4f3982f59c3a0ea12c4c",
+    "supervisor": {
+      "calls": 1,
+      "input_tokens": 466,
+      "output_tokens": 279
+    },
+    "worker": {
+      "calls": 3,
+      "input_tokens": 1790,
+      "output_tokens": 242
+    },
+    "tool_calls": 1
+  },
+  {
+    "id": "tricky",
+    "expected": "research",
+    "routed_to": "research",
+    "status": "failed",
+    "trace_id": "8889cb566e54490a8503be988d86d6e2",
+    "supervisor": {
+      "calls": 1,
+      "input_tokens": 479,
+      "output_tokens": 355
+    },
+    "worker": {
+      "calls": 8,
+      "input_tokens": 15062,
+      "output_tokens": 870
+    },
+    "tool_calls": 8
+  }
+]
