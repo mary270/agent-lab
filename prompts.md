@@ -164,6 +164,6 @@ See the README. The main lesson: the framework saved code, but my guard and log 
   - The tricky case mentions RunBoard but is a research question, to see whether a keyword pulls either system to the wrong worker.
   - Tokens are counted per system with a small wrapper around the client, because accuracy without cost is half a comparison.
 - **Result of the live run, on Groq (`openai/gpt-oss-120b`):** supervisor 15/15, single agent 15/15. The supervisor's routing call used 473 input tokens on average and the single agent's first call 1,009. The whole eval took 2 minutes 17 seconds for 30 model calls.
-- **What it means:** the supervisor did not route better than one agent with every tool. It adds two model calls per request (route and report). What it does give is control: the research worker cannot write to RunBoard, and the hand-offs are validated. I wrote this in the README as it is. I did not expect a tie, and I am not going to present the supervisor as an accuracy improvement.
+- **What it means:** the supervisor did not route better than one agent with every tool. It adds two model calls per request (route and report). What it does give is control: the research worker cannot write to RunBoard, and the hand-offs are validated. I wrote this in the README as it is, and I will not present the supervisor as an accuracy improvement.
 - **Limits:** five cases, two workers, five tools and one model. This is an easy routing problem and a small sample.
 - **What I checked myself:** (fill in)
