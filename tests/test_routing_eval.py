@@ -162,3 +162,20 @@ def test_the_table_shows_the_score_and_names_a_wrong_choice(workers):
     assert '0/1 (also: runboard)' in printed
     assert 'supervisor    5/5 correct, 5 model calls' in printed
     assert 'single agent  4/5 correct, 5 model calls' in printed
+
+
+# Saving
+
+
+def test_an_ordinary_run_is_saved_to_its_own_dated_file():
+    from datetime import datetime, timezone
+
+    path = routing_eval.results_path(save=False, now=datetime(2026, 11, 16, 12, 30, 5, tzinfo=timezone.utc))
+
+    assert path.name == 'routing-20261116-123005.json'
+    assert path.parent.name == 'runs'
+    assert path != routing_eval.RESULTS_FILE
+
+
+def test_only_save_replaces_the_results_the_readme_quotes():
+    assert routing_eval.results_path(save=True) == routing_eval.RESULTS_FILE

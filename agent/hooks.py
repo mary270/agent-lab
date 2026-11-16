@@ -14,6 +14,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import tracing
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / 'data'
 LOG_FILE = ROOT / 'logs' / 'tool_calls.jsonl'
@@ -67,6 +69,10 @@ def log_tool_call(event):
         line['memory'] = MEMORY_TOOLS[event.tool]
     if status != 'ok':
         line['error'] = event.output[:MAX_LOGGED_ERROR]
+    # Week 5a: inside a traced request, the line says which request and which agent it was.
+    if tracing.current_trace_id():
+        line['trace_id'] = tracing.current_trace_id()
+        line['agent'] = tracing.current_agent()
     LOG_FILE.parent.mkdir(exist_ok=True)
     with LOG_FILE.open('a', encoding='utf-8') as log:
         log.write(json.dumps(line, ensure_ascii=False) + '\n')

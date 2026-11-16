@@ -28,6 +28,7 @@ from . import skills  # noqa: F401  (registers every skill)
 from .groq_client import GroqClient
 from .hooks import DEFAULT_POST_HOOKS, DEFAULT_PRE_HOOKS, ToolEvent, run_post_hooks, run_pre_hooks
 from .registry import run_skill, tool_definitions
+from .tracing import trace_tool_call
 
 load_dotenv()  # reads the API keys, MODEL and SEARCH_MODE from .env, which git never sees
 
@@ -58,6 +59,7 @@ def describe(message):
     return f"{message['role']:>9}: {', '.join(kinds)}"
 
 
+@trace_tool_call  # week 5a: every tool call of every agent becomes a span in the trace
 def run_tool(block, pre_hooks=DEFAULT_PRE_HOOKS, post_hooks=DEFAULT_POST_HOOKS, allowed=None):
     """Run the tool Claude asked for through the hooks, and wrap the answer as a tool_result.
 

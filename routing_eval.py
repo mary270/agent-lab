@@ -15,12 +15,14 @@ Only the decision is scored. No tool is ever run, so the eval writes nothing to 
 RunBoard does not have to be running. It also counts the tokens each system sent and
 received, because routing accuracy is only half of the comparison: the other half is cost.
 
-The results are printed and saved to eval/routing_results.json.
+The results are printed and saved to their own dated file in eval/runs/ (not committed).
+--save replaces eval/routing_results.json, the results the README quotes.
 """
 
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from agent import loop
@@ -174,10 +176,22 @@ def table(results):
     return '\n'.join(lines)
 
 
+def results_path(save, now=None):
+    """Where a run is saved. An ordinary run gets its own dated file, so it can never replace
+    the results the README quotes. Only --save writes eval/routing_results.json."""
+    if save:
+        return RESULTS_FILE
+    stamp = (now or datetime.now(timezone.utc)).strftime('%Y%m%d-%H%M%S')
+    return RESULTS_FILE.parent / 'runs' / f'routing-{stamp}.json'
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description='Compare the supervisor with a single agent on routing.')
     parser.add_argument('--repeats', type=int, default=1, help='How many times to ask each case.')
+    parser.add_argument(
+        '--save', action='store_true', help='Replace eval/routing_results.json, the results the README quotes.'
+    )
     args = parser.parse_args()
     if not SERVER_DIR.is_dir():
         sys.exit(f'The runboard-mcp folder was not found at {SERVER_DIR}. Set RUNBOARD_MCP_DIR.')
@@ -188,9 +202,10 @@ def main():
         results = run_eval(workers, loop.default_client(), repeats=args.repeats)
 
     print('\n' + table(results))
-    RESULTS_FILE.parent.mkdir(exist_ok=True)
-    RESULTS_FILE.write_text(json.dumps(results, indent=2), encoding='utf-8')
-    print(f'\nSaved to {RESULTS_FILE.relative_to(RESULTS_FILE.parent.parent)}.')
+    path = results_path(args.save)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(results, indent=2), encoding='utf-8')
+    print(f'\nSaved to {path.relative_to(RESULTS_FILE.parent.parent)}.')
 
 
 if __name__ == '__main__':

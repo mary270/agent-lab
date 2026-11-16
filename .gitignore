@@ -7,3 +7,5 @@ logs/
 chroma/
 .search_cache/
 memory/
+# Ad-hoc eval runs. The committed results are eval/routing_results.json.
+eval/runs/
