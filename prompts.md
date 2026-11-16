@@ -151,4 +151,4 @@ See the README. The main lesson: the framework saved code, but my guard and log 
 - **Result of the live runs, on Groq (`openai/gpt-oss-120b`):**
   - "What are my top runs in RunBoard?" was routed to `runboard`. Status `done`, with my 7 top runs in the summary.
   - "Who introduced the Adam optimizer, and in which paper?" was routed to `research`. Status `done`: Kingma and Ba, "Adam: A Method for Stochastic Optimization", ICLR 2015. Two of its three searches timed out and the worker recovered with another query. It also made one pointless `read_file` call with an empty path. `artifacts` came back empty, although the source URL was in the search result.
-- **What I checked myself:** (fill in)
+- **What I checked myself:** I asked the supervisor to record a run in "Digits baseline". It routed the request to `runboard`, the worker asked `[y/N]` before writing, I typed `y`, and the run `mlp-64-from-supervisor` was saved. The tool log has `mcp__runboard__create_run` with status `ok` and every value I gave, so the supervisor's instructions carried all of them to the worker.
