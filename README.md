@@ -230,7 +230,7 @@ request  (15126 ms)
    arguments: {'timezone': 'Asia/Tokyo'}
    error:     Bad arguments for get_current_time: function() got an unexpected keyword argument 'timezone'
 ```
-The error the user sees is from Groq and says nothing about the clock. The trace shows the real order: the tool failed first, in 1 ms, with the argument its own definition asked for. After that the model tried to work around the error with malformed tool calls, and Groq rejected them for 12 seconds until the request crashed. The replay, with a good time in place of the error, answered "21:30 JST". So the model was fine and the tool was at fault.
+The error the user sees is from Groq and says nothing about the clock. The trace shows the real order: the tool failed first, in 1 ms, with the argument its own definition asked for. After that the model tried to work around the error with malformed tool calls, and Groq rejected them for 12 seconds until the request crashed. The replay, with a good time in place of the error, answered "21:30 JST". So the tool was the cause. The model did not handle the failure well either: instead of telling the user the tool had failed, it sent malformed tool calls until Groq rejected them. That is a second, separate problem.
 
 ### What the supervisor costs
 ```bash

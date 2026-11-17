@@ -101,9 +101,11 @@ def main():
     print(replay.describe_move(move))
 
     print(
-        '\nReading it: the model sent the argument its tool definition asked for, and with a good '
-        'result it answers. So the model is fine. The fault is in the tool, and the error message '
-        'names it: the function no longer accepts the argument the definition promises.'
+        '\nReading it: the first fault is in the tool. The model sent the argument its definition '
+        'asked for, the function refused it, and the error names the cause. With a good result the '
+        'model answers, so fix the tool first. The model did not handle the failure well either: '
+        'instead of telling the user the tool had failed, it sent malformed tool calls until Groq '
+        'rejected them. That is a separate problem, and it needs its own rule.'
     )
 
 
