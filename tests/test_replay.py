@@ -12,7 +12,7 @@ import pytest
 import broken_tool_demo
 import cost_table
 import replay
-from agent import tracing, transcripts
+from agent import hooks, supervisor, tracing, transcripts
 from agent.loop import run_agent
 from agent.mcp_bridge import confirm_writes, connect_mcp
 from agent.registry import SKILLS, run_skill
@@ -288,3 +288,96 @@ def test_every_span_of_a_measured_request_is_in_the_trace_file(workers):
 
     saved = [json.loads(line) for line in tracing.TRACE_FILE.read_text(encoding='utf-8').splitlines()]
     assert {span['trace_id'] for span in saved} == {row['trace_id']}
+
+
+# The search budget (found by the cost table: two requests searched seven times and never answered)
+
+
+def test_a_tool_is_allowed_its_budget_of_calls_and_then_refused_with_what_to_do_next():
+    hook = hooks.call_budget({'web_search': 2})
+
+    assert [hook('web_search', {}) for _ in range(2)] == [None, None]
+    refusal = hook('web_search', {})
+    assert refusal.startswith('Blocked: you have used all 2 web_search calls')
+    assert 'Write your answer now' in refusal and 'could not confirm' in refusal
+
+
+def test_a_budget_only_limits_the_tools_it_names():
+    hook = hooks.call_budget({'web_search': 1})
+    hook('web_search', {})
+
+    assert hook('get_current_time', {}) is None
+    assert hook('web_search', {}) is not None
+
+
+def test_every_budget_hook_starts_with_a_full_budget():
+    first, second = hooks.call_budget({'web_search': 1}), hooks.call_budget({'web_search': 1})
+    first('web_search', {})
+
+    assert first('web_search', {}) is not None
+    assert second('web_search', {}) is None
+
+
+def searches(count):
+    """The model asking for `count` web searches in a row, then writing its answer and its report."""
+    asks = [call('web_search', {'query': f'query {number}'}, call_id=f'call_{number}') for number in range(2, count + 2)]
+    return [*asks, done('Kingma and Ba, 2014.'), call('report', DONE, call_id='call_report')]
+
+
+def run_research(workers, *replies):
+    client = FakeClient(call('route', ROUTE_TO_RESEARCH), *replies)
+    with tracing.start_trace('Who made Adam?') as trace:
+        run_supervisor('Who made Adam?', workers, client=client, verbose=False)
+    return client, trace
+
+
+def test_the_research_worker_gets_a_search_budget_and_is_told_the_number(workers):
+    research = workers['research']
+
+    assert research.tool_budgets == {'web_search': supervisor.SEARCH_BUDGET}
+    assert f'at most {supervisor.SEARCH_BUDGET} web searches' in research.system
+    assert workers['runboard'].tool_budgets == {}
+
+
+def test_a_search_past_the_budget_never_runs_and_the_model_is_told_to_answer(workers, monkeypatch):
+    ran = []
+    monkeypatch.setattr('agent.loop.run_skill', lambda name, arguments: ran.append(name) or ('result', False))
+    budget = supervisor.SEARCH_BUDGET
+
+    client, trace = run_research(workers, *searches(budget + 1))
+
+    assert ran.count('web_search') == budget  # the extra search was refused before it ran
+    # sent[0] is the routing call. sent[k + 1] is the worker's call that follows search number k.
+    refusal = client.sent[budget + 2]['messages'][-1]['content'][0]
+    assert refusal['is_error'] is True and 'Write your answer now' in refusal['content']
+    blocked = [span for span in trace.spans if span.attributes.get('tool.blocked')]
+    assert len(blocked) == 1 and blocked[0].attributes['gen_ai.agent.name'] == 'research'
+
+
+def test_a_worker_within_its_budget_is_not_touched(workers, monkeypatch):
+    monkeypatch.setattr('agent.loop.run_skill', lambda name, arguments: ('result', False))
+
+    _, trace = run_research(workers, *searches(supervisor.SEARCH_BUDGET))
+
+    assert not [span for span in trace.spans if span.attributes.get('tool.blocked')]
+
+
+def test_the_next_task_gets_a_full_budget_again(workers, monkeypatch):
+    monkeypatch.setattr('agent.loop.run_skill', lambda name, arguments: ('result', False))
+
+    for _ in range(2):
+        _, trace = run_research(workers, *searches(supervisor.SEARCH_BUDGET))
+        assert not [span for span in trace.spans if span.attributes.get('tool.blocked')]
+
+
+# Choosing cases for the cost table
+
+
+def test_the_cost_table_can_run_only_the_cases_named():
+    assert [case['id'] for case in cost_table.select_cases(['tricky', 'research-web'])] == ['tricky', 'research-web']
+    assert len(cost_table.select_cases(None)) == 5
+
+
+def test_an_unknown_case_is_refused_and_the_valid_ones_are_listed():
+    with pytest.raises(ValueError, match='Unknown case: research-wb.*research-web'):
+        cost_table.select_cases(['research-wb'])

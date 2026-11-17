@@ -55,6 +55,30 @@ def guard_data_folder(tool, arguments):
     return None
 
 
+def call_budget(limits):
+    """A pre hook that gives each listed tool a budget of calls, for one task: {'web_search': 4}.
+
+    The call after the budget is refused with a message that tells the model what to do next:
+    answer from what it already has. A counter lives inside the hook, so build a new one for
+    every task, or the second task would start with the first one's calls already used.
+    """
+    used = {}
+
+    def limit_tool_calls(tool, arguments):
+        limit = limits.get(tool)
+        if limit is None:
+            return None
+        used[tool] = used.get(tool, 0) + 1
+        if used[tool] > limit:
+            return (
+                f'Blocked: you have used all {limit} {tool} calls allowed for this task. Write your '
+                'answer now from what the earlier results showed, and say what you could not confirm.'
+            )
+        return None
+
+    return limit_tool_calls
+
+
 def log_tool_call(event):
     """Append one JSON line per call to logs/tool_calls.jsonl."""
     status = 'blocked' if event.blocked else 'error' if event.is_error else 'ok'

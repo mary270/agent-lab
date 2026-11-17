@@ -71,6 +71,17 @@ def table(rows):
     return '\n'.join(lines)
 
 
+def select_cases(ids):
+    """The cases to run: all five, or only the ones named. An unknown name is an error."""
+    if not ids:
+        return CASES
+    known = {case['id']: case for case in CASES}
+    unknown = [name for name in ids if name not in known]
+    if unknown:
+        raise ValueError(f'Unknown case: {", ".join(unknown)}. The cases: {", ".join(known)}.')
+    return [known[name] for name in ids]
+
+
 def results_path(save, now=None):
     """An ordinary run gets its own dated file. Only --save replaces the committed table."""
     if save:
@@ -83,7 +94,12 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description='Tokens per agent for the five eval requests.')
     parser.add_argument('--save', action='store_true', help='Replace eval/cost_table.json.')
+    parser.add_argument('--only', nargs='+', metavar='CASE', help='Run only these cases, for example: research-web tricky.')
     args = parser.parse_args()
+    try:
+        cases = select_cases(args.only)
+    except ValueError as error:
+        sys.exit(str(error))
     if not SERVER_DIR.is_dir():
         sys.exit(f'The runboard-mcp folder was not found at {SERVER_DIR}. Set RUNBOARD_MCP_DIR.')
 
@@ -92,7 +108,7 @@ def main():
         refuse = confirm_writes(connection, ask=lambda question: 'n')
         workers = build_workers(connection, extra_runboard_hooks=[refuse])
         rows = []
-        for case in CASES:
+        for case in cases:
             print(f"running {case['id']}...")
             rows.append(measure(case, workers))
 
