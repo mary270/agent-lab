@@ -183,3 +183,33 @@ See the README. The main lesson: the framework saved code, but my guard and log 
 - **Also fixed:** `routing_eval.py` replaced `eval/routing_results.json` on every run, which overwrote the results the README quotes. A run now goes to its own dated file in `eval/runs/`, and only `--save` replaces the committed file.
 - **Result of the live run, on Groq:** "What are my top runs in RunBoard?" gave one tree: request, supervisor, its routing call, the `runboard` worker, three model calls and one `read_resource` tool call. Supervisor 664 tokens, worker 3,823 tokens. The routing was about 15% of the request's tokens, and the worker's report call cost more than the routing.
 - **What I checked myself:** I ran `python supervisor_demo.py "What are my top runs in RunBoard?"` and then `python trace_view.py`. Both printed the same tree for trace `6a8cc06b`: request, supervisor, its routing call, the `runboard` worker, three model calls and one `read_resource` tool call. I added up the worker's three `chat` lines by hand (804 + 1,422 + 844 input, 70 + 368 + 451 output) and they match the totals the trace prints (3,070 and 889).
+
+### 2026-11-16: replay, a tool broken on purpose, and the cost table
+- **Tool:** Claude Code
+- **Prompt:** "Start Phase E" (the rest of the week 5a guide's E5: `replay.py` that re-runs a saved transcript up to step N with a stubbed tool result, break one tool on purpose and find it from the trace, and a cost table of tokens per agent for the 5 eval runs).
+- **Result:** `agent/transcripts.py`, `replay.py`, `broken_tool_demo.py`, `cost_table.py`, `eval/cost_table.json` and 20 tests. 183 tests in total.
+- **Decisions:**
+  - A transcript is saved after every step of a traced agent, so a run that crashes still leaves one.
+  - The transcript holds the full tool definitions, so a replay needs neither the registry nor a running MCP server.
+  - A replay makes one model call and runs no tool, so it can never write.
+  - Secrets are removed from transcripts, but long text is kept whole. A tool result cut to 200 characters could not be replayed faithfully.
+  - The cost table answers "no" to every write, so it never saves a run in RunBoard.
+- **Bug found by running it:** `sys.exit()` inside the MCP connection's `with` block came out as a long ExceptionGroup traceback, because the connection's background thread wrapped the exit. `supervisor_demo.py` had the same mistake since the supervisor PR. Both scripts now leave the block first and exit after it.
+- **Result of the broken tool, live on Groq:** the request crashed with a Groq 400 error that does not mention the clock. The trace showed the real cause: `get_current_time` failed first, in 1 ms, with `{'timezone': 'Asia/Tokyo'}`, the argument its own definition asked for, and "unexpected keyword argument 'timezone'". The model then tried malformed tool calls and Groq rejected them for 12 seconds. The replay with a good time answered "21:30 JST", so the tool was the cause. The model also handled the failure badly: instead of reporting that the tool failed, it sent malformed tool calls until Groq rejected them.
+- **Result of the cost table, live on Groq:** 40,955 tokens for 5 requests in 4 minutes. The supervisor used 3,439 of them (8%). Only 2 of 5 requests finished as `done`.
+- **What the cost table also found:** two research requests hit `MAX_STEPS`. The traces show 7 web searches each, almost all successful. The research worker kept searching and never answered, and those two requests cost 13,307 and 16,766 tokens, against 2,777 for the one that finished. It is fixed in the next entry.
+- **Cost of the measurement itself:** the two long requests made about 14 live SerpAPI searches, out of the free 250 a month.
+- **What I checked myself:** I ran `python broken_tool_demo.py` myself on 17 November. The trace marked `execute_tool get_current_time` as ERROR, with the argument `timezone` and "unexpected keyword argument 'timezone'". Below it was a `chat` span of 9.9 seconds with 0 tokens, also ERROR. The replay with a good time answered 21:30. The Groq error at the top of my output was worded differently from the one in my first run (a property was missing, against malformed JSON), but both came after the tool had already failed.
+
+### 2026-11-17: a search budget for the research worker
+- **Tool:** Claude Code
+- **Prompt:** "Fix it first" (the research worker searching until `MAX_STEPS` on two of the five requests in the cost table).
+- **Result:** `SEARCH_BUDGET = 4`, a `call_budget` pre hook in `agent/hooks.py`, a `tool_budgets` field on `Worker`, a new research prompt, `--only` for `cost_table.py`, and 9 tests. 192 tests in total.
+- **Decisions:**
+  - Two parts, as with the tool list. The instruction tells the model the number and what to do when it is used up. The hook refuses the call after the budget, with a message that says to answer from what it has. The hook is the control, because a model can ignore an instruction.
+  - Four, not three. A search that times out still counts, and a live run had two timeouts in a row. Three would have left nothing to answer from.
+  - The hook is built fresh for each task, so the second task does not start with the first one's calls used. A test checks this.
+  - The research prompt no longer says "say so if they did not give you the answer" on its own. That sentence pushed the worker to keep searching until it found a perfect answer. It now says to give what the results did show and name the gaps.
+  - The budget is only on the research worker. The RunBoard worker has one write tool and no loop problem.
+- **Result, live on Groq, 17 November:** 6 of 6 runs of `research-web` and `tricky` finished with an answer, where the 16 November table had 0 of 2 (the two re-runs are in `eval/runs/`, which is not committed). The full table: 39,772 tokens against 40,955 before. Tokens barely moved because each search returns 5 results that every later call sends again. Fewer results per search is the lever for cost, and it is not done.
+- **What I found by reading the answers, not the status:** in one run, 3 of 4 searches timed out and the worker wrote that the Adam paper was "presented at ICLR in 2014". Its one successful result did not say that, and the paper was at ICLR 2015. The worker did not say what it could not confirm, although the new prompt asks for it. So `done` means the worker finished, not that the answer is supported. I wrote this in the README and did not try to fix it here. I also did not check the claims in the `tricky` answer against its search results.

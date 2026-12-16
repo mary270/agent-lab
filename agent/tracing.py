@@ -81,17 +81,21 @@ def current_agent():
     return span.attributes.get('gen_ai.agent.name') if span else None
 
 
-def redact(value, name=''):
-    """A copy of a tool argument that is safe to store: no secrets, no very long text."""
+def redact(value, name='', cut=True):
+    """A copy of a tool argument that is safe to store: no secrets, no very long text.
+
+    cut=False keeps long text whole. A saved transcript needs that: a tool result cut to 200
+    characters could not be replayed faithfully. Secrets are removed either way.
+    """
     if isinstance(value, dict):
-        return {key: redact(item, str(key)) for key, item in value.items()}
+        return {key: redact(item, str(key), cut) for key, item in value.items()}
     if isinstance(value, list):
-        return [redact(item, name) for item in value]
+        return [redact(item, name, cut) for item in value]
     if SECRET_NAME.search(name) and value not in (None, ''):
         return REDACTED
     if isinstance(value, str):
         value = SECRET_VALUE.sub(REDACTED, value)
-        if len(value) > MAX_VALUE_CHARS:
+        if cut and len(value) > MAX_VALUE_CHARS:
             return value[:MAX_VALUE_CHARS] + f'... ({len(value)} characters)'
     return value
 
