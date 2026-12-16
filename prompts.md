@@ -167,3 +167,19 @@ See the README. The main lesson: the framework saved code, but my guard and log 
 - **What it means:** the supervisor did not route better than one agent with every tool. It adds two model calls per request (route and report). What it does give is control: the research worker cannot write to RunBoard, and the hand-offs are validated. I wrote this in the README as it is, and I will not present the supervisor as an accuracy improvement.
 - **Limits:** five cases, two workers, five tools and one model. This is an easy routing problem and a small sample.
 - **What I checked myself:** I ran `python routing_eval.py` myself, each case once. Supervisor 5/5 and single agent 5/5, with the same token averages as the 3-repeat run (473 and 1,009 input tokens per call). So the tie held on a second, separate run.
+
+### 2026-11-16: tracing across the supervisor, the workers and the tools
+- **Tool:** Claude Code
+- **Prompt:** "Start Phase D" (the week 5a guide's E5: a trace id per request and a span id per agent step and tool call, one decorator at the tool-execution point, tokens, redaction, and JSONL written locally).
+- **Result:** `agent/tracing.py`, `trace_view.py` and 20 tests. `run_tool` has the `@trace_tool_call` decorator, `run_supervisor` and `run_worker` open agent spans, and the week 4 log hook adds `trace_id` and `agent`. 163 tests in total.
+- **Decisions:**
+  - Three kinds of span: agent, llm and tool. The parent link makes the tree supervisor, then worker, then tool.
+  - Tools are traced in one place. Every tool of every agent already went through `run_tool`, so one decorator covers them all, MCP tools included.
+  - Model calls are traced by wrapping the client, so the supervisor, the workers and `ask_structured` did not each need tracing code.
+  - A failed tool sets the span to `error` from the result, because tools return errors and do not raise.
+  - Tracing is off unless a trace is started, so the week 4 demos did not change.
+  - Local JSONL with OpenTelemetry GenAI attribute names. Sending spans to Langfuse is not built: it needs an account and a key, and the local trace already meets the guide's "done when" list.
+- **Not checked:** I used the OpenTelemetry GenAI attribute names as I know them (`gen_ai.agent.name`, `gen_ai.tool.name`, `gen_ai.usage.input_tokens` and so on). I did not check them against the current version of the specification, which the guide says has moved.
+- **Also fixed:** `routing_eval.py` replaced `eval/routing_results.json` on every run, which overwrote the results the README quotes. A run now goes to its own dated file in `eval/runs/`, and only `--save` replaces the committed file.
+- **Result of the live run, on Groq:** "What are my top runs in RunBoard?" gave one tree: request, supervisor, its routing call, the `runboard` worker, three model calls and one `read_resource` tool call. Supervisor 664 tokens, worker 3,823 tokens. The routing was about 15% of the request's tokens, and the worker's report call cost more than the routing.
+- **What I checked myself:** I ran `python supervisor_demo.py "What are my top runs in RunBoard?"` and then `python trace_view.py`. Both printed the same tree for trace `6a8cc06b`: request, supervisor, its routing call, the `runboard` worker, three model calls and one `read_resource` tool call. I added up the worker's three `chat` lines by hand (804 + 1,422 + 844 input, 70 + 368 + 451 output) and they match the totals the trace prints (3,070 and 889).

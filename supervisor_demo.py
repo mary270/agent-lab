@@ -12,6 +12,7 @@ and put a RunBoard API key in runboard-mcp/.env.
 
 import sys
 
+from agent import tracing
 from agent.contracts import StructuredOutputError
 from agent.mcp_bridge import confirm_writes, connect_mcp
 from agent.supervisor import build_workers, run_supervisor
@@ -30,16 +31,25 @@ def main():
         # Only the RunBoard worker can write, so only it gets the "ask first" hook.
         workers = build_workers(connection, extra_runboard_hooks=[confirm_writes(connection)])
         print(f'=== {request}\n')
-        try:
-            decision, result = run_supervisor(request, workers)
-        except (StructuredOutputError, RuntimeError) as error:
-            sys.exit(f'The request failed: {error}')
+        # The trace is started here, so that this script can print it afterwards.
+        with tracing.start_trace(request) as trace:
+            try:
+                decision, result = run_supervisor(request, workers)
+            except (StructuredOutputError, RuntimeError) as error:
+                sys.exit(f'The request failed: {error}')
 
     print(f'\nRouted to: {decision.worker}')
     print(f'Status:    {result.status}')
     print(f'Summary:   {result.summary}')
     if result.artifacts:
         print('Artifacts: ' + ', '.join(result.artifacts))
+
+    print(f'\nTrace {trace.trace_id}:\n')
+    print(tracing.tree(trace.spans))
+    print()
+    for agent, row in tracing.tokens_by_agent(trace.spans).items():
+        print(f"{agent:<11} {row['calls']} model calls, {row['input_tokens']} in + {row['output_tokens']} out tokens")
+    print('\nSaved in logs/traces.jsonl. Show it again with: python trace_view.py')
 
 
 if __name__ == '__main__':

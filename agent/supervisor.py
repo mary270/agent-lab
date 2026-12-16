@@ -23,6 +23,7 @@ from . import loop
 from .contracts import RouteDecision, StructuredOutputError, WorkerResult, ask_structured
 from .hooks import DEFAULT_POST_HOOKS, DEFAULT_PRE_HOOKS
 from .loop import run_agent
+from .tracing import agent_span, start_trace, traced
 
 RESEARCH_TOOLS = ['web_search', 'read_file', 'get_current_time']
 
@@ -107,6 +108,13 @@ def tool_summary(events):
 
 def run_worker(worker, decision, client, verbose=True, post_hooks=DEFAULT_POST_HOOKS):
     """Run one worker on the supervisor's task and return its WorkerResult."""
+    # Everything the worker does, its model calls, its tools and its report, is one agent
+    # span in the trace, under the supervisor's.
+    with agent_span(worker.name):
+        return _run_worker(worker, decision, client, verbose, post_hooks)
+
+
+def _run_worker(worker, decision, client, verbose, post_hooks):
     events = []
     task = f'{decision.instructions}\n\nThe task is done when: {decision.success_criteria}'
     answer = run_agent(
@@ -141,14 +149,17 @@ def run_worker(worker, decision, client, verbose=True, post_hooks=DEFAULT_POST_H
 
 def run_supervisor(request, workers, client=None, verbose=True):
     """Route the request, run the chosen worker, and return (RouteDecision, WorkerResult)."""
-    client = client or loop.default_client()
+    # traced() makes every model call a span. The supervisor's span holds its routing call
+    # and the worker's span, so the trace reads supervisor -> worker -> tool.
+    client = traced(client or loop.default_client())
     log = print if verbose else (lambda *args: None)
 
-    decision = route(request, workers, client)
-    log(f'supervisor: -> {decision.worker}')
-    log(f'            instructions: {decision.instructions}')
-    log(f'            done when:    {decision.success_criteria}\n')
+    with start_trace(request), agent_span('supervisor'):
+        decision = route(request, workers, client)
+        log(f'supervisor: -> {decision.worker}')
+        log(f'            instructions: {decision.instructions}')
+        log(f'            done when:    {decision.success_criteria}\n')
 
-    result = run_worker(workers[decision.worker], decision, client, verbose=verbose)
-    log(f'\n{decision.worker}: <- {result.status}')
+        result = run_worker(workers[decision.worker], decision, client, verbose=verbose)
+        log(f'\n{decision.worker}: <- {result.status}')
     return decision, result

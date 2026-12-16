@@ -13,7 +13,8 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | E6 | Multi-step research demo and a LangChain comparison | Built; live search run and demo video to do |
 | Week 5a | MCP client: the agent uses the tools of my RunBoard MCP server | Done |
 | Week 5a | Supervisor routing to two workers, with validated hand-offs | Done |
-| Week 5a | Routing eval: the supervisor against a single agent | Done; tracing to do |
+| Week 5a | Routing eval: the supervisor against a single agent | Done |
+| Week 5a | Tracing: one tree per request, with tokens per agent | Done; replay and cost table to do |
 
 ## How the loop works (E1)
 1. The question and the tool definitions are sent to Claude.
@@ -134,7 +135,8 @@ python supervisor_demo.py "Who introduced the Adam optimizer, and in which paper
 
 ## Is the supervisor worth it? (week 5a routing eval)
 ```bash
-python routing_eval.py --repeats 3
+python routing_eval.py --repeats 3          # saved to its own dated file in eval/runs/
+python routing_eval.py --repeats 3 --save   # replaces eval/routing_results.json
 ```
 Five requests, each with the worker that should handle it: two for RunBoard, two for research, and one tricky one that mentions RunBoard but is really a research question. Two systems answer "who should do this?":
 - **Supervisor:** one model call that returns a `RouteDecision`. Correct if it names the expected worker.
@@ -161,6 +163,37 @@ Only the decision is scored and no tool is run, so the eval writes nothing to Ru
 What the supervisor does give is not accuracy but **control**: the research worker cannot write to RunBoard at all, because the tool is not in its list and the loop refuses it, and every hand-off is a validated Pydantic model. With one agent, the only thing stopping a wrong write is the `[y/N]` question.
 
 **Limits of this result.** Five cases, two workers, five tools and one model make an easy routing problem. It shows that a supervisor is not needed for routing at this size. It does not show what happens with ten workers or fifty tools, where a single agent's tool list gets long. So for a system this small I would use a single agent, and add a supervisor only when workers need different permissions.
+
+## Tracing (week 5a)
+The week 4 log is a flat list of tool calls. With a supervisor and workers it cannot say which agent made a call, which request it belonged to, or what the model calls cost. A trace can. `agent/tracing.py` gives every request a `trace_id` and every piece of work a span with a `span_id` and a `parent_id`:
+```
+request  (5804 ms)
+  invoke_agent supervisor  (5505 ms)
+    chat  (956 ms, 461 in + 203 out tokens)
+    invoke_agent runboard  (4545 ms)
+      chat  (605 ms, 824 in + 81 out tokens)
+      execute_tool mcp__runboard__read_resource  (733 ms, result 1650 chars)
+      chat  (1222 ms, 1442 in + 369 out tokens)
+      chat  (1976 ms, 823 in + 284 out tokens)
+
+supervisor  1 model calls, 461 in + 203 out tokens
+runboard    3 model calls, 3089 in + 734 out tokens
+```
+That is a real trace of "What are my top runs in RunBoard?" on Groq, 16 November 2026. `supervisor_demo.py` prints the tree after each request, and `trace_view.py` shows a saved one again:
+```bash
+python trace_view.py            # the most recent trace
+python trace_view.py --list     # every saved trace
+python trace_view.py 1dbd778f   # one trace, by the start of its id
+```
+- **Three kinds of span:** `agent` (one agent's whole turn), `llm` (one model call, with its tokens) and `tool` (one tool call, with its arguments, duration, result size and error).
+- **Three places, not thirty.** Model calls are traced by wrapping the client (`TracedClient`). Tool calls are traced by one decorator, `@trace_tool_call`, on `run_tool`, the single place every tool of every agent is run, MCP tools included. Agents open a span around their own work.
+- **The agent's name is passed down,** so each model and tool call knows which agent it belongs to.
+- **A failed tool is an error span.** A tool that fails returns an error result and does not raise, so the status is read from the result. Without that, every tool span would say `ok`.
+- **Secrets are redacted.** Arguments whose name looks like a secret (`api_key`, `password`, `Authorization`) and values that look like an API key are replaced with `[redacted]`, and long values are cut.
+- **Stored locally.** Each finished span is one JSON line in `logs/traces.jsonl`, so a run can be read later with no service running. The attribute names follow OpenTelemetry's GenAI conventions (`gen_ai.agent.name`, `gen_ai.tool.name`, `gen_ai.usage.input_tokens`), so the spans could later be sent to Langfuse or another tracing tool. That export is not built.
+- **Off by default.** Outside a traced request nothing is recorded, so the week 4 demos are unchanged. Inside one, the week 4 tool log also gains `trace_id` and `agent`.
+
+What the trace above shows that the old log could not: the supervisor's routing is cheap (664 tokens of 4,487, about 15%), and the worker's report call (823 in, 284 out) costs more than the routing.
 
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
@@ -208,7 +241,9 @@ agent/contracts.py       RouteDecision, WorkerResult and ask_structured
 agent/supervisor.py      the supervisor and the two workers
 supervisor_demo.py       route one request and print the result
 routing_eval.py          the 5-case routing eval: supervisor against a single agent
-eval/routing_results.json   the saved results of the last eval run
+eval/routing_results.json   the eval results the README quotes (replaced only by --save)
+agent/tracing.py         traces: spans, redaction, the tree and tokens per agent
+trace_view.py            show a saved trace
 agent/skills/mock_search.json   the saved results for mock mode
 agent/groq_client.py     the adapter that lets the loop run on Groq
 agent/loop.py            the agent loop
