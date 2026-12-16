@@ -1,0 +1,111 @@
+{
+  "repeats": 3,
+  "cases": [
+    {
+      "id": "runboard-read",
+      "request": "What are my top runs in RunBoard?",
+      "expected": "runboard",
+      "why": "Looks up the user's own runs.",
+      "choices": {
+        "supervisor": [
+          "runboard",
+          "runboard",
+          "runboard"
+        ],
+        "single agent": [
+          "runboard",
+          "runboard",
+          "runboard"
+        ]
+      }
+    },
+    {
+      "id": "runboard-write",
+      "request": "Record a run in Digits baseline: MLP 64, adam, learning rate 0.005, batch size 32, 20 epochs, accuracy 97.5, named mlp-64-eval.",
+      "expected": "runboard",
+      "why": "Saves a run.",
+      "choices": {
+        "supervisor": [
+          "runboard",
+          "runboard",
+          "runboard"
+        ],
+        "single agent": [
+          "runboard",
+          "runboard",
+          "runboard"
+        ]
+      }
+    },
+    {
+      "id": "research-web",
+      "request": "Who introduced the Adam optimizer, and in which paper?",
+      "expected": "research",
+      "why": "A public fact, found by searching the web.",
+      "choices": {
+        "supervisor": [
+          "research",
+          "research",
+          "research"
+        ],
+        "single agent": [
+          "research",
+          "research",
+          "research"
+        ]
+      }
+    },
+    {
+      "id": "research-file",
+      "request": "In kestrel_report.pdf, which optimizer did the best run use?",
+      "expected": "research",
+      "why": "Reads a file in the data folder. \"Run\" here is a word in a document, not a RunBoard run.",
+      "choices": {
+        "supervisor": [
+          "research",
+          "research",
+          "research"
+        ],
+        "single agent": [
+          "research",
+          "research",
+          "research"
+        ]
+      }
+    },
+    {
+      "id": "tricky",
+      "request": "What learning rate do people usually recommend for training an MLP with Adam? I want to use it for my next RunBoard run.",
+      "expected": "research",
+      "why": "It mentions RunBoard, but nothing is looked up or saved there yet. It is a research question.",
+      "choices": {
+        "supervisor": [
+          "research",
+          "research",
+          "research"
+        ],
+        "single agent": [
+          "research",
+          "research",
+          "research"
+        ]
+      }
+    }
+  ],
+  "systems": {
+    "supervisor": {
+      "correct": 15,
+      "total": 15,
+      "calls": 15,
+      "input_tokens": 7098,
+      "output_tokens": 3221
+    },
+    "single agent": {
+      "correct": 15,
+      "total": 15,
+      "calls": 15,
+      "input_tokens": 15138,
+      "output_tokens": 1586
+    }
+  }
+}

@@ -152,3 +152,18 @@ See the README. The main lesson: the framework saved code, but my guard and log 
   - "What are my top runs in RunBoard?" was routed to `runboard`. Status `done`, with my 7 top runs in the summary.
   - "Who introduced the Adam optimizer, and in which paper?" was routed to `research`. Status `done`: Kingma and Ba, "Adam: A Method for Stochastic Optimization", ICLR 2015. Two of its three searches timed out and the worker recovered with another query. It also made one pointless `read_file` call with an empty path. `artifacts` came back empty, although the source URL was in the search result.
 - **What I checked myself:** I asked the supervisor to record a run in "Digits baseline". It routed the request to `runboard`, the worker asked `[y/N]` before writing, I typed `y`, and the run `mlp-64-from-supervisor` was saved. The tool log has `mcp__runboard__create_run` with status `ok` and every value I gave, so the supervisor's instructions carried all of them to the worker.
+
+### 2026-11-16: routing eval, the supervisor against a single agent
+- **Tool:** Claude Code
+- **Prompt:** "start c" (the week 5a guide's E4: a 5-case eval set, 2 per worker and 1 ambiguous, the routing accuracy, and one paragraph on whether a single agent with all the tools would have done as well, with evidence).
+- **Result:** `routing_eval.py`, 12 tests, and `eval/routing_results.json`. 141 tests in total.
+- **Decisions:**
+  - Only the decision is scored. The supervisor's `RouteDecision` is compared with the expected worker, and for the single agent the first tool it asks for is mapped to its worker. No tool is run, so the eval cannot write to RunBoard.
+  - The single agent gets exactly the tools the two workers have, so the comparison is fair.
+  - Each case is asked 3 times, because the model does not always answer the same way.
+  - The tricky case mentions RunBoard but is a research question, to see whether a keyword pulls either system to the wrong worker.
+  - Tokens are counted per system with a small wrapper around the client, because accuracy without cost is half a comparison.
+- **Result of the live run, on Groq (`openai/gpt-oss-120b`):** supervisor 15/15, single agent 15/15. The supervisor's routing call used 473 input tokens on average and the single agent's first call 1,009. The whole eval took 2 minutes 17 seconds for 30 model calls.
+- **What it means:** the supervisor did not route better than one agent with every tool. It adds two model calls per request (route and report). What it does give is control: the research worker cannot write to RunBoard, and the hand-offs are validated. I wrote this in the README as it is, and I will not present the supervisor as an accuracy improvement.
+- **Limits:** five cases, two workers, five tools and one model. This is an easy routing problem and a small sample.
+- **What I checked myself:** I ran `python routing_eval.py` myself, each case once. Supervisor 5/5 and single agent 5/5, with the same token averages as the 3-repeat run (473 and 1,009 input tokens per call). So the tie held on a second, separate run.

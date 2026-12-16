@@ -12,7 +12,8 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | E5 | File-read plugin for .txt and .pdf | Done, except the Claude document block comparison |
 | E6 | Multi-step research demo and a LangChain comparison | Built; live search run and demo video to do |
 | Week 5a | MCP client: the agent uses the tools of my RunBoard MCP server | Done |
-| Week 5a | Supervisor routing to two workers, with validated hand-offs | Done; routing eval and tracing to do |
+| Week 5a | Supervisor routing to two workers, with validated hand-offs | Done |
+| Week 5a | Routing eval: the supervisor against a single agent | Done; tracing to do |
 
 ## How the loop works (E1)
 1. The question and the tool definitions are sent to Claude.
@@ -131,6 +132,36 @@ python supervisor_demo.py "Who introduced the Adam optimizer, and in which paper
 
 **The cost.** A supervised request makes two more model calls than the single agent: one to route and one to report. Whether the routing is worth that is measured in the routing eval, not assumed.
 
+## Is the supervisor worth it? (week 5a routing eval)
+```bash
+python routing_eval.py --repeats 3
+```
+Five requests, each with the worker that should handle it: two for RunBoard, two for research, and one tricky one that mentions RunBoard but is really a research question. Two systems answer "who should do this?":
+- **Supervisor:** one model call that returns a `RouteDecision`. Correct if it names the expected worker.
+- **Single agent:** one model call with every tool from both workers. Correct if the first tool it asks for belongs to the expected worker.
+
+Only the decision is scored and no tool is run, so the eval writes nothing to RunBoard. Results on Groq (`openai/gpt-oss-120b`), 16 November 2026, each case asked 3 times (saved in `eval/routing_results.json`):
+
+| Case | Expected | Supervisor | Single agent |
+|---|---|---|---|
+| runboard-read | runboard | 3/3 | 3/3 |
+| runboard-write | runboard | 3/3 | 3/3 |
+| research-web | research | 3/3 | 3/3 |
+| research-file | research | 3/3 | 3/3 |
+| tricky | research | 3/3 | 3/3 |
+| **Total** | | **15/15** | **15/15** |
+
+| | Input tokens per call | Output tokens per call |
+|---|---|---|
+| Supervisor's routing call | 473 | 215 |
+| Single agent's first call | 1,009 | 106 |
+
+**Would a single agent with all the tools have done as well? Yes, on this eval.** Both routed 15 of 15 correctly, including the tricky case, so the supervisor did not improve routing at all. It also costs more. The single agent's first call is already its first step of real work, while the supervisor's routing call only decides who works, and the worker then reports with one more call. That is two extra model calls on every request. The supervisor's routing call is smaller (473 input tokens against 1,009, because it carries one tool schema and not five), but that does not make up for two extra calls.
+
+What the supervisor does give is not accuracy but **control**: the research worker cannot write to RunBoard at all, because the tool is not in its list and the loop refuses it, and every hand-off is a validated Pydantic model. With one agent, the only thing stopping a wrong write is the `[y/N]` question.
+
+**Limits of this result.** Five cases, two workers, five tools and one model make an easy routing problem. It shows that a supervisor is not needed for routing at this size. It does not show what happens with ten workers or fifty tools, where a single agent's tool list gets long. So for a system this small I would use a single agent, and add a supervisor only when workers need different permissions.
+
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
 
@@ -176,6 +207,8 @@ mcp_demo.py              the agent using my RunBoard MCP server
 agent/contracts.py       RouteDecision, WorkerResult and ask_structured
 agent/supervisor.py      the supervisor and the two workers
 supervisor_demo.py       route one request and print the result
+routing_eval.py          the 5-case routing eval: supervisor against a single agent
+eval/routing_results.json   the saved results of the last eval run
 agent/skills/mock_search.json   the saved results for mock mode
 agent/groq_client.py     the adapter that lets the loop run on Groq
 agent/loop.py            the agent loop
