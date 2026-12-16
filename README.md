@@ -11,6 +11,7 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | E4 | Memory: in-context, key-value, vector (ChromaDB) | Done |
 | E5 | File-read plugin for .txt and .pdf | Done, except the Claude document block comparison |
 | E6 | Multi-step research demo and a LangChain comparison | Built; live search run and demo video to do |
+| Week 5a | MCP client: the agent uses the tools of my RunBoard MCP server | Done |
 
 ## How the loop works (E1)
 1. The question and the tool definitions are sent to Claude.
@@ -71,6 +72,23 @@ python -m compare.langchain_agent "In kestrel_report.pdf, which optimizer did th
 - **Control:** retries, the system prompt and the tool list are one-line options in LangChain. In my loop I had to write them, but a change like `--context-only` was also simple to add.
 - **Same answer:** on the one question I tried, both used the same tools and gave the same answer, because the model and skill functions are the same. The framework changes who runs the loop, not how good the agent is. One question is not a benchmark.
 
+## MCP client (week 5a)
+In week 4 every tool was a Python function in this repo. An MCP server is a separate program that offers tools over a protocol, so any client can use them. `agent/mcp_bridge.py` makes this agent such a client: it connects to a server and registers each of its tools as a skill, so the loop, the hooks and the log treat them like any week 4 tool. `agent/loop.py` did not change.
+
+The server is my own [runboard-mcp](https://github.com/mary270/runboard-mcp). Claude Code was its first client and this agent is the second, with no change to the server.
+```bash
+python mcp_demo.py
+python mcp_demo.py "Record a run in Digits baseline: MLP 64, adam, learning rate 0.005, batch size 32, 20 epochs, accuracy 97.5, named mlp-64-from-my-agent."
+```
+It needs RunBoard running, a RunBoard API key in `runboard-mcp/.env`, and the `runboard-mcp` folder next to this one (or `RUNBOARD_MCP_DIR` set).
+
+A host such as Claude Code does three things that my client had to do itself:
+- **Names:** a tool is registered as `mcp__<server>__<tool>`, for example `mcp__runboard__create_run`, so two servers can both have a tool called `search`.
+- **Resources:** a resource is data the app chooses to read, and the model cannot ask for one on its own. The bridge gives the model one extra tool, `mcp__runboard__read_resource`, whose description lists the resources.
+- **Permission:** Claude Code asks before a tool runs. Here `confirm_writes` is a pre hook that asks `[y/N]` before any tool the server did not mark read-only. A "no" goes back to the model as a blocked call, and the log records it as `blocked`.
+
+The MCP SDK is async and my loop is not, so the bridge runs the client on a background thread (anyio's blocking portal) and keeps one connection open for the whole conversation.
+
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
 
@@ -111,6 +129,8 @@ agent/skills/memory.py   remember, recall, save_note, search_notes
 agent/hooks.py           the pre and post hooks: the guard and the log
 demo.py                  the three multi-step questions
 compare/                 the LangChain version
+agent/mcp_bridge.py      the MCP client: a server's tools become skills
+mcp_demo.py              the agent using my RunBoard MCP server
 agent/skills/mock_search.json   the saved results for mock mode
 agent/groq_client.py     the adapter that lets the loop run on Groq
 agent/loop.py            the agent loop
