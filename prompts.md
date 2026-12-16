@@ -125,3 +125,14 @@ See the README. The main lesson: the framework saved code, but my guard and log 
   - One connection stays open for the whole conversation (anyio's blocking portal), instead of starting the server again for each call.
 - **Result of the live run:** on Groq (`openai/gpt-oss-120b`), `python mcp_demo.py` answered "What are my top runs in RunBoard?" in 2 steps. It called `mcp__runboard__read_resource` with `runs://top` and listed my 7 top runs. The call is in `logs/tool_calls.jsonl` with status `ok`.
 - **What I checked myself:** I asked the agent to record a run in "Digits baseline". It asked `Allow mcp__runboard__create_run ... [y/N]`, I typed `y`, and the run `mlp-64-from-my-agent` was saved in RunBoard. The log has the call with status `ok`. Its 22 seconds include the time I took to answer the question, because the timer starts before the pre hooks.
+
+### 2026-11-13: one loop for several agents (prep for the supervisor)
+- **Tool:** Claude Code
+- **Prompt:** "Plan the supervisor", then "Start Phase A" (the first of five phases: the loop changes the workers need).
+- **Result:** `run_agent` takes `tools=` (a list of skill names) and `system=`. `tool_definitions(names)` builds the limited list. The Groq adapter passes token counts on as `response.usage`. 11 new tests, 111 in total.
+- **Decisions:**
+  - No second loop. A worker is the same loop with its own tool list and instructions.
+  - The tool list is checked when a tool runs, not only when the tools are sent. A model can write the name of a tool it was never sent, so the check has to be in my code.
+  - A skill name that is not registered raises an error, so a typo in a worker's tool list is found at once and not as a silently missing tool.
+  - The defaults did not change, so the week 4 demos behave as before.
+- **What I checked myself:** I ran `python main.py "What time is it in Tokyo?"` on Groq after the change. The agent called `get_current_time` and answered in 2 steps, the same as in week 4, so the new options did not change the default behaviour.

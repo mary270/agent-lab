@@ -13,6 +13,8 @@ E2: the tools come from the skill registry (agent/registry.py) instead of a hand
 E3: every tool call goes through the pre and post hooks (agent/hooks.py).
 E4: history keeps the conversation between questions (in-context memory), and trim_history
 shows what is lost when it is cut. The other memories are skills (agent/skills/memory.py).
+Week 5a: tools= and system= give one agent its own tool list and instructions, so the same
+loop can run several agents with different jobs (a supervisor's workers).
 """
 
 import os
@@ -56,12 +58,20 @@ def describe(message):
     return f"{message['role']:>9}: {', '.join(kinds)}"
 
 
-def run_tool(block, pre_hooks=DEFAULT_PRE_HOOKS, post_hooks=DEFAULT_POST_HOOKS):
-    """Run the tool Claude asked for through the hooks, and wrap the answer as a tool_result."""
+def run_tool(block, pre_hooks=DEFAULT_PRE_HOOKS, post_hooks=DEFAULT_POST_HOOKS, allowed=None):
+    """Run the tool Claude asked for through the hooks, and wrap the answer as a tool_result.
+
+    allowed is the agent's own tool list (None means every skill). The model is only sent
+    those tools, but it can still write the name of another one, so the list is checked
+    here too. Not sending a tool is a hint; refusing to run it is the control.
+    """
     started_at = datetime.now(timezone.utc).isoformat(timespec='milliseconds')
     timer = time.perf_counter()
-    refusal = run_pre_hooks(pre_hooks, block.name, block.input)
-    if refusal:
+    not_allowed = allowed is not None and block.name not in allowed
+    refusal = None if not_allowed else run_pre_hooks(pre_hooks, block.name, block.input)
+    if not_allowed:
+        output, is_error = f'You do not have a tool called "{block.name}". Your tools: {", ".join(allowed)}.', True
+    elif refusal:
         output, is_error = refusal, True
     else:
         output, is_error = run_skill(block.name, block.input)
@@ -95,6 +105,8 @@ def run_agent(
     history=None,
     max_history=None,
     use_tools=True,
+    tools=None,
+    system=None,
 ):
     """Ask a question and let Claude use the tools until it answers. Returns the answer.
 
@@ -104,6 +116,10 @@ def run_agent(
     history is a list kept by the caller, so the next question continues this conversation.
     max_history cuts it to the last messages before each question. use_tools=False sends no
     tools, so the conversation is the only memory the model has.
+
+    tools is a list of skill names: the agent is sent only those, and may run only those.
+    system replaces the research agent's instructions. Together they make one loop serve
+    several agents with different jobs. Left out, the agent has every skill, as before.
     """
     client = client or default_client()
     messages = history if history is not None else []
@@ -118,8 +134,8 @@ def run_agent(
         response = client.messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
-            system=SYSTEM if use_tools else SYSTEM_NO_TOOLS,
-            tools=tool_definitions() if use_tools else [],
+            system=system or (SYSTEM if use_tools else SYSTEM_NO_TOOLS),
+            tools=tool_definitions(tools) if use_tools else [],
             messages=messages,
             **options,
         )
@@ -134,7 +150,7 @@ def run_agent(
         for block in response.content:
             if block.type == 'tool_use':
                 log(f'           -> {block.name}({block.input})')
-                result = run_tool(block, pre_tool_hooks, post_tool_hooks)
+                result = run_tool(block, pre_tool_hooks, post_tool_hooks, allowed=tools)
                 log(f"           <- {result['content']}")
                 results.append(result)
         # Tool results are sent back as a user message: they are what "the world" says.
