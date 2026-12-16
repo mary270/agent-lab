@@ -12,6 +12,7 @@ A research agent built by hand in Python with the Anthropic SDK, one feature at 
 | E5 | File-read plugin for .txt and .pdf | Done, except the Claude document block comparison |
 | E6 | Multi-step research demo and a LangChain comparison | Built; live search run and demo video to do |
 | Week 5a | MCP client: the agent uses the tools of my RunBoard MCP server | Done |
+| Week 5a | Supervisor routing to two workers, with validated hand-offs | Done; routing eval and tracing to do |
 
 ## How the loop works (E1)
 1. The question and the tool definitions are sent to Claude.
@@ -99,6 +100,37 @@ run_agent(question, tools=['web_search', 'read_file'], system='You are the resea
 
 Left out, the agent has every skill and the research prompt, so `main.py`, `demo.py` and `mcp_demo.py` work as before. The Groq adapter now also passes the token counts on (`response.usage`), under Anthropic's names, for the tracing layer.
 
+## Supervisor and two workers (week 5a)
+```
+user request -> supervisor --RouteDecision--> worker --WorkerResult--> user
+```
+```bash
+python supervisor_demo.py "What are my top runs in RunBoard?"
+python supervisor_demo.py "Who introduced the Adam optimizer, and in which paper?"
+```
+- **The supervisor** (`agent/supervisor.py`) makes one model call and has no tools. It chooses a worker and writes the task for it.
+- **The workers** are the week 4 loop with their own tool list and instructions:
+
+| Worker | Tools | Can write? |
+|---|---|---|
+| `runboard` | The RunBoard MCP tools: `create_run`, `read_resource` | Yes, after the `[y/N]` question |
+| `research` | `web_search`, `read_file`, `get_current_time` | No |
+
+- **The hand-offs are Pydantic models** (`agent/contracts.py`), so one agent never has to guess what another meant:
+
+| Model | Fields | Written by |
+|---|---|---|
+| `RouteDecision` | `worker`, `instructions`, `success_criteria` | The supervisor |
+| `WorkerResult` | `status` (`done`, `failed`, `needs_user`), `summary`, `artifacts` | The worker |
+
+**How the model is made to answer in that shape.** `ask_structured` forces it to call a tool whose input schema is the Pydantic model, then validates the call. An invalid one goes back to the model with the reason, once. After two invalid tries it raises, so bad data is never passed on.
+
+**The worker sees only the supervisor's instructions**, not the user's message. That is why `RouteDecision.instructions` must be complete on its own.
+
+**What the worker reports.** After its loop ends, the worker makes one more call to write its `WorkerResult`, from its final answer and a list of what its tools did, not from the whole transcript. A worker that hits `MAX_STEPS` is marked `failed` in code, with no extra model call.
+
+**The cost.** A supervised request makes two more model calls than the single agent: one to route and one to report. Whether the routing is worth that is measured in the routing eval, not assumed.
+
 ## Choosing the model provider
 `PROVIDER` in `.env` picks the model: `anthropic` (needs `ANTHROPIC_API_KEY`) or `groq` (needs `GROQ_API_KEY`, free tier). `agent/groq_client.py` has the same `client.messages.create(...)` call as the Anthropic SDK and translates to and from OpenAI's message format, so the loop works the same with both. The free tier allows 8,000 tokens a minute, so on a 429 it waits and tries again.
 
@@ -141,6 +173,9 @@ demo.py                  the three multi-step questions
 compare/                 the LangChain version
 agent/mcp_bridge.py      the MCP client: a server's tools become skills
 mcp_demo.py              the agent using my RunBoard MCP server
+agent/contracts.py       RouteDecision, WorkerResult and ask_structured
+agent/supervisor.py      the supervisor and the two workers
+supervisor_demo.py       route one request and print the result
 agent/skills/mock_search.json   the saved results for mock mode
 agent/groq_client.py     the adapter that lets the loop run on Groq
 agent/loop.py            the agent loop

@@ -136,3 +136,19 @@ See the README. The main lesson: the framework saved code, but my guard and log 
   - A skill name that is not registered raises an error, so a typo in a worker's tool list is found at once and not as a silently missing tool.
   - The defaults did not change, so the week 4 demos behave as before.
 - **What I checked myself:** I ran `python main.py "What time is it in Tokyo?"` on Groq after the change. The agent called `get_current_time` and answered in 2 steps, the same as in week 4, so the new options did not change the default behaviour.
+
+### 2026-11-13 and 2026-11-16: supervisor and two workers
+- **Tool:** Claude Code
+- **Prompt:** "Start Phase B" (the week 5a guide's E4: a supervisor that routes to at least two workers, with Pydantic models as the contract between them, and one retry on a validation failure).
+- **Result:** `agent/contracts.py` (`RouteDecision`, `WorkerResult`, `ask_structured`), `agent/supervisor.py` (the supervisor and the `runboard` and `research` workers), `supervisor_demo.py`, and 18 tests. 129 tests in total.
+- **Decisions:**
+  - Structured output comes from a forced tool call whose input schema is the Pydantic model. My loop and Groq adapter already supported forcing a tool, so it works on both providers.
+  - The worker sees only the supervisor's instructions, never the user's message, so a vague `RouteDecision` shows up at once as a worker that cannot do its task.
+  - Only the `runboard` worker gets the "ask before writing" hook, because it is the only one that can write.
+  - A worker that hits `MAX_STEPS` is marked `failed` in code. That is a fact, so no model call is spent judging it.
+  - If the report never validates, the worker's answer is kept and the status is `needs_user`. The work may have succeeded, so it is not thrown away.
+- **AI mistake found by running it:** in the first live run, the worker's report said "Listed the top runs from RunBoard" and left out the runs. I had described `summary` as "the answer or outcome, in a few sentences", and the model summarised what it did instead of giving the answer. The field description and the report prompt now say that the summary must carry the answer itself. All the tests passed before the fix, because a fake model returns whatever the test gives it. Only a real model showed the problem.
+- **Result of the live runs, on Groq (`openai/gpt-oss-120b`):**
+  - "What are my top runs in RunBoard?" was routed to `runboard`. Status `done`, with my 7 top runs in the summary.
+  - "Who introduced the Adam optimizer, and in which paper?" was routed to `research`. Status `done`: Kingma and Ba, "Adam: A Method for Stochastic Optimization", ICLR 2015. Two of its three searches timed out and the worker recovered with another query. It also made one pointless `read_file` call with an empty path. `artifacts` came back empty, although the source URL was in the search result.
+- **What I checked myself:** I asked the supervisor to record a run in "Digits baseline". It routed the request to `runboard`, the worker asked `[y/N]` before writing, I typed `y`, and the run `mlp-64-from-supervisor` was saved. The tool log has `mcp__runboard__create_run` with status `ok` and every value I gave, so the supervisor's instructions carried all of them to the worker.
