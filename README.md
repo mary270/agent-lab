@@ -2,6 +2,8 @@
 
 A research agent built by hand in Python with the Anthropic SDK, one feature at a time (week 4 of the Arbisoft internship, web track). No agent framework: the loop, the tools, the hooks and the memory are all written here, so each part can be explained.
 
+**Recorded runs:** https://agent-lab-traces.netlify.app shows my saved traces as trees (supervisor, workers, model calls and tools, with tokens and time). It is a static page in `site/`; `python scripts/export_site.py` remakes `site/traces.json` from `logs/traces.jsonl`.
+
 ## Progress
 | Exercise | What it adds | Status |
 |---|---|---|
